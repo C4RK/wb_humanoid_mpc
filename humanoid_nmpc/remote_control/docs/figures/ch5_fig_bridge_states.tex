@@ -1,0 +1,42 @@
+% Figure: state flow of the G1 Arm SDK safety bridge (TikZ, English).
+\begin{tikzpicture}[
+  font=\footnotesize,
+  >={Stealth[length=1.8mm]},
+  st/.style={draw=black!60, rounded corners=5pt, fill=#1, align=center,
+             text width=2.85cm, minimum height=1.3cm, inner sep=2pt,
+             font=\footnotesize\linespread{1.0}\selectfont,
+             execute at begin node={\hyphenpenalty=10000}},
+  st/.default=blue!6,
+  flow/.style={->, thick, black!70},
+  bad/.style={->, thick, red!60!black},
+  lab/.style={font=\scriptsize, fill=white, inner sep=1pt, align=center},
+]
+  % top row: start-up, left to right
+  \node[st=black!4] (dry) {\textbf{Dry-run}\\read-only, no\\command publisher};
+  \node[st, right=0.75cm of dry] (conf) {\textbf{Confirm}\\\texttt{--execute}, map\\mode, keyword};
+  \node[st, right=0.75cm of conf] (ramp) {\textbf{Take-over}\\$w:0\to1$ in 20 s,\\hold measured pose};
+  \node[st, right=0.75cm of ramp] (stab) {\textbf{Stability check}\\2 s target window,\\spread $\le2^\circ$};
+  % bottom row: run and shutdown, right to left
+  \node[st, below=1.1cm of stab] (align) {\textbf{Absolute align}\\$\le2^\circ$/s until\\$|e|\le2^\circ$ for 1 s};
+  \node[st=green!10, below=1.1cm of ramp] (track) {\textbf{Tracking}\\envelope, rate limit,\\LAG-GUARD};
+  \node[st=orange!14, below=1.1cm of conf] (rel) {\textbf{Smooth release}\\freeze measured pose,\\$w\to0$ in 3--20 s};
+  \node[st=black!10, below=1.1cm of dry] (off) {\textbf{Official control}\\zero-weight commands,\\save CSV};
+
+  \draw[flow] (dry) -- (conf);
+  \draw[flow] (conf) -- (ramp);
+  \draw[flow] (ramp) -- (stab);
+  \draw[flow] (stab) -- node[lab, right=2pt] {absolute} (align);
+  \draw[flow] (ramp) -- node[lab, right=2pt] {relative} (track);
+  \draw[flow] (align) -- (track);
+  \draw[flow] (track) -- node[lab, above=2pt] {end} (rel);
+  \draw[flow] (rel) -- (off);
+
+  % any failed check in an active state -> release
+  \begin{scope}[on background layer]
+    \node[draw=red!55!black, dashed, rounded corners=6pt, fill=red!3, inner sep=5pt,
+          fit=(ramp)(stab)(align)(track)] (active) {};
+  \end{scope}
+  \draw[bad] ([xshift=6mm]active.south west) -- ++(0,-0.45) -| ([xshift=4mm]rel.south)
+       node[pos=0.25, below, font=\scriptsize, text=red!60!black, align=center]
+       {any failed check: stale target or state, tilt, joint speed,\\tracking error, operator moved during alignment};
+\end{tikzpicture}

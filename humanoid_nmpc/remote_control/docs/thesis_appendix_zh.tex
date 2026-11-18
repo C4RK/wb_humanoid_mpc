@@ -1,0 +1,27 @@
+% 附录 LaTeX 片段。请在主文档 \appendix 之后使用 \input{thesis_appendix_zh.tex}。
+
+\chapter{WEMT 数据帧格式}
+\label{app:wemt_packet}
+
+WEMT 接收器经 TCP 连接（设备默认服务端口 801）输出姿态数据帧，每帧固定为 35 byte，
+格式如表~\ref{tab:app_wemt_packet} 所示~\cite{sun115amWemtApi}。所有多字节字段均为小端序。
+
+\begin{table}[htbp]
+  \centering
+  \caption{WEMT 姿态数据帧格式}
+  \label{tab:app_wemt_packet}
+  \begin{tabularx}{\linewidth}{@{}llX@{}}
+    \toprule
+    偏移/byte & 长度/byte & 内容 \\
+    \midrule
+    0  & 2  & 前导字段 \\
+    2  & 4  & 无符号整型硬件时间戳 \\
+    6  & 12 & 三维位置 $x,y,z$，单精度浮点数，单位为米 \\
+    18 & 16 & 四元数 $q_0,q_1,q_2,q_3$（设备顺序 $w,x,y,z$），单精度浮点数 \\
+    34 & 1  & 结束标志 \texttt{0x0a} \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+API 在解析后将位置换算为毫米，四元数保持 \texttt{wxyz} 顺序。API 不在上位机重新解算
+磁场位姿，仅完成连接、字节流解析和位姿对象构造。

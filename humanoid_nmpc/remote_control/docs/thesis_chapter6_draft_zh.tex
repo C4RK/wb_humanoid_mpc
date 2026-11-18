@@ -1,665 +1,559 @@
-% 第6章 LaTeX 章节片段。
-% 建议主文档使用 XeLaTeX 或 LuaLaTeX 编译中文，并加载：
-% \usepackage{amsmath,amssymb,booktabs,tabularx,enumitem,hyperref}
+% 第6章：实验方法、结果与讨论合并稿。
+% 建议使用 XeLaTeX 或 LuaLaTeX 编译。
 
-\chapter{实验设计与评价方法}
+\chapter{实验验证与结果分析}
 \label{chap:experimental_design}
+\label{chap:experimental_results}
 
-\begin{quote}
-\itshape
-写作说明：本章给出正式论文实验的预设方案，重点说明研究问题、独立视觉参考、动作矩阵、
-评价指标、统计单位和无效数据规则。已有的 G1 调试记录用于选择动作范围、速度和安全阈值，
-应作为预实验单独报告，不能与采用冻结参数采集的正式数据合并。尚未实际完成的实验不得
-在本章或下一章中写成已经完成。
-\end{quote}
+\section{实验设计与评价原则}
+\label{sec:ch6_design}
 
-\section{评价方法相关研究}
-\label{sec:ch6_related_evaluation}
+本章按照“人体估计--安全修正--机器人执行”的信息链组织实验。人体估计使用双手机视觉
+参考评价；碰撞保护比较同一帧中保护前后的机器人目标；真机执行比较安全命令与编码器角度。
+三类误差不能互相替代：较小的标定残差不能证明独立动作准确，较小的真机关节误差也不能
+证明人体方向估计准确。平面相机标定、方形标记检测和测量一致性分析分别参考
+Zhang 标定法、AprilTag/ArUco 及 Bland--Altman 方法
+~\cite{zhang2000flexible,olson2011apriltag,garrido2014aruco,bland1986statistical}。
 
-人体动作测量、机器人安全过滤和真机执行位于不同信息层，评价时应分别选择参考量。人体测量层
-需要与物理原理独立的参考系统比较；安全层需要比较保护前后的目标；执行层则比较安全命令与
-机器人编码器状态。若只报告机器人跟踪误差，只能说明机器人是否执行了已接收命令，不能证明
-人体姿态估计准确。相反，较小的标定拟合残差也不能替代未参与拟合数据上的独立评价。
-
-视觉参考系统依赖可靠的相机参数和刚性标记。Zhang 的平面标定方法能够由不同姿态的平面图案
-估计相机内参与镜头畸变~\cite{zhang2000flexible}；AprilTag 与 ArUco 提供带身份编码的方形
-标记及稳定角点，可用于肢段位姿重建~\cite{olson2011apriltag,garrido2014aruco}。对于两种测量
-方法的比较，RMSE 和相关系数分别反映误差幅值和波形相似程度，但高相关性不能排除固定偏差或
-比例误差。Bland--Altman 分析通过差值均值和一致性界限描述系统偏差及离散范围，可与 RMSE、
-P95 和最大误差互补~\cite{bland1986statistical}。
-
-实时系统还需要评价动态响应和故障行为。普通高速视频可以用于测量人体动作发生到系统显示或
-机器人响应之间的端到端延迟~\cite{feldstein2021latency}；软件日志则可提供采样时间戳、目标
-年龄、丢帧、超时和保护触发事件。基于上述研究，本章采用“测量准确性--安全修改--执行跟踪--
-任务结果”的分层证据链，并在正式实验前规定统计单位和无效数据规则，避免把连续帧错误地当作
-相互独立的实验样本。
-
-\section{评价目标与研究问题}
-\label{sec:ch6_research_questions}
-
-第~\ref{chap:adaptive_calibration_arm_estimation} 章和第~\ref{chap:g1_safe_retargeting_execution}
-章分别提出了人体手臂状态估计方法和机器人安全执行链。本章不把整个系统压缩为一个“总
-误差”，而是沿信息流分别评价：
-\begin{enumerate}[label=\arabic*)]
-  \item 电磁测量和当次安装标定是否稳定；
-  \item 五自由度人体状态是否接近独立视觉参考；
-  \item 重新佩戴后重新标定能否恢复相近的动作估计；
-  \item 左臂--躯干碰撞层是否维持预设间隙；
-  \item G1 真机编码器是否能稳定跟踪安全桥输出的命令，并在异常时安全释放控制权。
-\end{enumerate}
-
-据此提出表~\ref{tab:ch6_research_questions} 所列研究问题。这里使用“研究问题”而非在数据
-采集后再补写假设，目的是在正式实验前固定比较对象和评价指标。
+系统包含胸部电磁发射器、大臂和前臂各一只接收器、两部固定手机、ID~10/20 ArUco 标记
+和 Unitree G1。手机以约 60 frame/s 记录 $1920\times1072$ 视频；ChArUco 板为
+$8\times6$ 方格，打印实测方格边长约 38.7--38.8 mm；肢段标记黑色方框边长为 58 mm。
+ID~10、ID~20 分别与大臂、前臂接收器安装在同一刚性支架中。表~\ref{tab:ch6_batches}
+给出实际数据批次。
 
 \begin{table}[htbp]
   \centering
-  \caption{论文实验的分层研究问题}
-  \label{tab:ch6_research_questions}
-  \begin{tabularx}{\linewidth}{@{}lXXX@{}}
+  \small
+  \caption{实验数据批次及评价目标}
+  \label{tab:ch6_batches}
+  \begin{tabularx}{\linewidth}{@{}lXXl@{}}
     \toprule
-    编号 & 研究问题 & 主要数据 & 主要指标 \\
+    批次 & 设计 & 评价目标 & 统计单位 \\
     \midrule
-    RQ1 & 重新佩戴后的标定是否稳定且可重复？
-        & reference NPZ、标定 YAML & 静态 RMS、参考残差、重复差异、合格率 \\
-    RQ2 & 人体大臂方向、前臂方向和肘角估计是否准确？
-        & 视觉视频、retargeting NPZ & 方向/肘角误差的 RMSE、P95、最大值 \\
-    RQ3 & 仿射位置模型和安装级修正是否优于简化方案？
-        & 同一原始轨迹的离线回放 & 配对误差差、失败帧比例、模型一致性 \\
-    RQ4 & 碰撞过滤器是否阻止左臂进入躯干？
-        & 开启/关闭保护的同轨迹离线回放 & 最小间隙、穿透帧、介入率、修正量 \\
-    RQ5 & G1 真机能否稳定执行目标并在异常时安全停止？
-        & 真机 CSV、LowState、视频 & 跟踪误差、目标年龄、超时与释放事件 \\
+    S01--S10 & 10 次完全拆装、重新佩戴和标定
+      & 跨会话标定稳定性 & 一次归档会话 \\
+    V02 & 双手机与 EM 同步记录约 306 s
+      & 大臂/前臂方向和肘角一致性 & 留出时间样本 \\
+    S06 碰撞记录 & 8460 帧贴身和胸前动作
+      & 25 mm 躯干间隙保护 & 同帧保护前/后目标 \\
+    G1 R0/R1/R2 & 三种正式协议各 3 次
+      & 五关节跟踪与实时安全 & 一次完整试次 \\
     \bottomrule
   \end{tabularx}
 \end{table}
 
-上述问题对应三类不能互相替代的证据：视觉参考与 EM 输出的差异回答“人体动作是否估计
-正确”；安全层输入与输出的差异回答“机器人目标如何被修正”；安全命令与 G1 编码器的差异
-回答“机器人是否执行了命令”。例如，真机关节跟踪误差很小只能证明执行层工作正常，不能
-证明人体角度估计准确；标定参考姿势残差较小也不能替代未参与拟合的视觉评价。
+围绕上述数据，本章回答五个递进问题：重新佩戴后能否稳定得到可发布的标定参数；人体肢段
+方向和肘角能否与外部视觉参考保持一致；躯干碰撞保护能否在尽量少改动原目标的同时维持安全
+间隙；G1 是否能够稳定执行安全桥输出；以及现有证据是否已经足以支撑任务级演示。前四项
+给出定量结果，最后一项作为尚待完成的系统级验证，不用局部关节跟踪结果替代任务成功率。
 
-\section{实验系统与测量设备}
-\label{sec:ch6_experimental_setup}
+研究对象为一名主要操作者的左臂，因此结论限定于本操作者和本设备配置。连续帧用于形成误差
+分布，但不被视为彼此独立的参与者或重复试次。标定未保存、设备移动后复用旧参数、视觉外参
+完成后手机移动、视频与 EM 无法对时、诊断文件不完整或持续出现无效四元数时，整次会话不
+进入对应统计。视觉短时遮挡和遮挡边缘只排除局部样本，不能在观察结果后手工删除大误差帧。
 
-\subsection{系统组成}
-\label{subsec:ch6_system_components}
+\section{重复佩戴与标定稳定性}
+\label{sec:ch6_calibration}
 
-实验系统由双接收器电磁跟踪、独立视觉参考和 Unitree G1 真机三部分组成，
-如图~\ref{fig:ch6_evaluation_system} 所示。图中应同时标出三条比较关系：EM 肢段方向与
-视觉肢段方向、碰撞修正前目标与安全目标、真机安全命令与编码器角度。
+\subsection{输入有效性与异常门控}
+
+开发初期曾出现大臂四元数模长约 0.707、前臂模长保持 1.000 的异常。有效扫描中两只
+接收器的四元数模长中位数均为 1.000000，位置隐含运动范围为 $73.3^\circ$，大臂和前臂
+姿态范围分别为 $85.7^\circ$ 和 $71.4^\circ$；异常扫描中，大臂模长中位数降至
+0.711003，大臂姿态范围只有 $16.3^\circ$，但位置仍显示 $71.7^\circ$ 的运动。这种
+“位置明显运动、姿态几乎不动”的组合说明上游数据已经失效，而不是普通安装残差。
+
+为避免无效数据进入标定和真机，采集节点对原始四元数设置 $[0.95,1.05]$ 模长门控；任一
+接收器不满足条件时整对样本丢弃。系统不采用强制归一化掩盖该异常，因为归一化只能恢复模长，
+不能恢复已经缺失或错误的姿态信息。该门控是后续重复标定和真机发布的前置有效性条件。
+
+\subsection{方法}
+
+每轮 S 会话均完全拆下并重新安装设备，再执行静态检查、接收器身份确认、前臂转掌轴辨识，
+以及 DOWN、FORWARD\_30、FORWARD\_60、FORWARD、SIDEWAYS、
+STRAIGHT\_DOWN 和 STRAIGHT\_FORWARD 七类参考姿势。每类姿势重复 3 次，每轮因此保存
+21 组参考位姿，并归档 reference NPZ 和标定 YAML。最终统一采用大臂方向最大残差
+$15^\circ$、前臂方向最大残差 $20^\circ$ 的发布门槛；3 mm 静态位置 RMS 为质量建议线。
+
+\subsection{结果}
+
+S01--S10 均完整归档且 \texttt{dry\_run\_only=false}。各轮主要指标见
+表~\ref{tab:ch6_calibration_sessions}，其中 U/F 分别表示大臂和前臂。
+
+\begin{table}[htbp]
+  \centering
+  \scriptsize
+  \caption{S01--S10 重复标定的逐会话质量指标}
+  \label{tab:ch6_calibration_sessions}
+  \resizebox{\linewidth}{!}{%
+  \begin{tabular}{@{}lrrrrrr@{}}
+    \toprule
+    会话 & 静态位置 RMS U/F & 静态姿态 RMS U/F & 方向最大残差 U/F
+      & 位置模型 RMS/最大 & 肘角 RMS 修正前/后 & 判定 \\
+      & /mm & /$^\circ$ & /$^\circ$ & /mm & /$^\circ$ & \\
+    \midrule
+    S01 & 0.72/1.72 & 0.47/0.66 & 11.58/15.58 & 23.47/34.66 & 13.53/5.90 & 通过 \\
+    S02 & 0.93/1.63 & 0.23/0.44 & 7.04/14.10 & 11.31/19.96 & 10.81/0.89 & 通过 \\
+    S03 & 1.31/2.40 & 0.35/0.58 & 14.79/13.28 & 16.76/37.02 & 12.95/4.68 & 通过 \\
+    S04 & 1.05/2.36 & 0.39/0.69 & 10.29/12.30 & 16.95/27.27 & 10.76/2.41 & 通过 \\
+    S05 & 0.99/1.54 & 0.21/0.26 & 10.80/14.88 & 16.04/28.68 & 11.35/4.04 & 通过 \\
+    S06 & 1.31/2.52 & 0.45/0.54 & 14.53/13.33 & 18.22/41.76 & 11.82/5.48 & 通过 \\
+    S07 & 0.94/2.04 & 0.27/0.34 & 13.87/18.76 & 24.23/36.93 & 16.21/5.94 & 通过 \\
+    S08 & 0.92/1.83 & 0.28/0.30 & 10.89/17.26 & 13.76/23.63 & 15.38/7.98 & 通过 \\
+    S09 & 1.66/2.99 & 0.57/0.68 & 14.89/16.19 & 16.88/27.74 & 13.94/7.36 & 通过 \\
+    S10 & 1.50/3.11 & 0.49/0.52 & 14.36/15.00 & 27.02/43.88 & 12.78/3.28 & 通过$^{*}$ \\
+    \bottomrule
+  \end{tabular}}
+  \vspace{2pt}
+  \parbox{0.96\linewidth}{\scriptsize $^{*}$S10 的前臂静态位置 RMS 为 3.11 mm，略高于
+  3 mm 建议值，但方向残差未超过发布门槛，标定成功保存且允许发布。}
+\end{table}
+
+十轮之间，大臂和前臂静态位置 RMS 分别为 $1.13\pm0.30$ mm 和
+$2.21\pm0.55$ mm，静态姿态 RMS 分别为 $0.37\pm0.12^\circ$ 和
+$0.50\pm0.16^\circ$；参考方向最大残差分别为 $12.30\pm2.60^\circ$ 和
+$15.07\pm1.97^\circ$。大臂位置模型 RMS/最大误差为
+$18.46\pm4.92$ mm/$32.15\pm7.88$ mm，转掌轴拟合 RMS 和动作范围分别为
+$2.84\pm0.86^\circ$ 和 $65.91\pm7.07^\circ$。以上“$\pm$”均为十轮之间的样本
+标准差。
 
 \begin{figure}[htbp]
   \centering
-  \fbox{\parbox{0.90\linewidth}{\centering
-    人体动作 $\rightarrow$ 双 WEMT 接收器 $\rightarrow$ 标定与五自由度估计
-    $\rightarrow$ 安全重定向 $\rightarrow$ UDP 安全桥 $\rightarrow$ Arm SDK/G1\\[0.4em]
-    人体动作 $\rightarrow$ 两台固定手机与刚性 ArUco 标记
-    $\rightarrow$ 独立视觉参考\\[0.4em]
-    比较：视觉--EM；保护前--保护后；命令--编码器。}}
-  \caption{实验系统与三层评价关系（待替换为正式绘图）}
-  \label{fig:ch6_evaluation_system}
+  \includegraphics[width=\linewidth]{figures/em_formal_calibration_quality.pdf}
+  \caption{S01--S10 重复标定质量。(a) 静态位置 RMS 及 3 mm 建议线，S10 前臂为唯一超出者；
+  (b) 参考方向最大残差及大臂 $15^\circ$、前臂 $20^\circ$ 门槛；(c) 大臂仿射位置模型的
+  RMS/最大误差及 35/65 mm 硬限制；(d) 肘角修正前后的参考点 RMS。}
+  \label{fig:ch6_calibration_quality}
 \end{figure}
 
+统一标准下十轮均可发布，9/10 无静态质量警告。因此，现有数据支持既定安装流程下的跨会话
+稳定性。但图~\ref{fig:ch6_calibration_quality}(b) 也表明余量有限：S03、S09 的大臂方向
+最大残差分别为 $14.79^\circ$ 和 $14.89^\circ$，距 $15^\circ$ 硬限制不足 $0.25^\circ$；
+十轮大臂残差均高于 $10^\circ$ 诊断阈值。因此，“10/10 可发布”应理解为满足本项目的工程
+门槛，而不是标定误差远离门槛；若佩戴质量进一步变差，大臂残差最先触发拒绝保存。肘角修正将标定参考点 RMS 从 $12.95\pm1.86^\circ$ 降至
+$4.80\pm2.20^\circ$，但这些参考点同时参与了参数估计，故这一差异只能说明内部拟合改善，
+不能单独解释为独立动作上的泛化收益。
+
+\section{双手机视觉留出验证}
+\label{sec:ch6_visual}
+
+\subsection{方法与同步}
+
+两部手机使用相同录像设置完成单目标定和双相机外参。手机 A、B 的单目标定重投影 RMS
+分别为 0.832 pixel 和 0.850 pixel；双目基线为 0.3339 m，双目 RMS 为 0.921 pixel，
+对极误差中位数/P95 为 0.563/1.741 pixel。平面标记姿态由 IPPE PnP 求解，并以 5 Hz
+形成公共视觉轨迹。手机时钟及视觉--EM 时间映射为
+\begin{align}
+  t_B&=0.9999t_A+17.48\ \mathrm{s},\\
+  t_A&=1.00075t_{EM}+35.90\ \mathrm{s}.
+  \label{eq:ch6_time_maps}
+\end{align}
+肘角波形对齐相关系数约为 0.976。
+
+EM 诊断记录包含 15108 帧、306.02 s。在完整视觉时间网格中，大臂和前臂同时能够形成
+有效方向估计的比例为 89.7\%；其余时刻主要受标记遮挡、平面姿态分支不稳定或视野边缘影响。
+
+由于 V02 没有单独的解剖对齐录像，完整轨迹按连续 10 s 时间块划分：每三个时间块中的
+第一个只用于估计固定标记轴、坐标旋转和视觉肘角零点/增益，其余两个作为留出块。遮挡边缘
+0.4 s 被排除。最终形成 1446 个同步样本，其中 463 个用于拟合、983 个用于评价。动作覆盖
+直臂下垂、前举、侧举、斜向抬举和不同程度的屈伸肘，不评价直臂转掌。
+
+视觉肘角的仿射关系只由 463 个拟合样本确定：
+\begin{equation}
+  \theta_{e,vis}=\operatorname{clip}
+  \left(1.4454\,\theta_{e,vis}^{raw}-18.99^\circ,0^\circ,90^\circ\right),
+  \label{eq:ch6_visual_elbow_calibration}
+\end{equation}
+随后固定参数并直接应用于留出块，避免使用评价样本继续调节零点和增益。
+图~\ref{fig:ch6_visual_pipeline}汇总视觉参考的处理链和时间划分。
+
+\begin{figure}[htbp]
+  \centering
+  \input{figures/ch6_fig_visual_pipeline.tex}
+  \caption{双手机视觉参考流程。(a) 视频经 ArUco 检测、IPPE PnP 和双相机融合形成 5 Hz
+  标记轨迹，再按时间映射与 EM 配对；固定参数只由拟合块估计。(b) 按 10 s 时间块划分，
+  每三块中的第一块用于拟合，其余为留出评价块。}
+  \label{fig:ch6_visual_pipeline}
+\end{figure}
+
+设两种系统的大臂、前臂单位方向分别为 $\hat{\boldsymbol u}$、$\hat{\boldsymbol f}$，
+肘角为 $\theta_e$，则
+\begin{align}
+  e_u&=\arccos(\hat{\boldsymbol u}_{EM}^{T}\hat{\boldsymbol u}_{vis}),\\
+  e_f&=\arccos(\hat{\boldsymbol f}_{EM}^{T}\hat{\boldsymbol f}_{vis}),\\
+  e_e&=|\theta_{e,EM}-\theta_{e,vis}|.
+  \label{eq:ch6_visual_errors}
+\end{align}
+
+\subsection{结果与分析}
+
+留出样本结果见表~\ref{tab:ch6_visual_results}。肘角 RMSE 为 $4.22^\circ$，前臂方向
+RMSE 为 $7.12^\circ$，大臂方向 RMSE 为 $9.76^\circ$。
+
 \begin{table}[htbp]
   \centering
-  \caption{实验设备、配置与用途}
-  \label{tab:ch6_equipment}
+  \caption{983 个视觉留出样本上的跨模态误差}
+  \label{tab:ch6_visual_results}
+  \begin{tabular}{@{}lrrrrr@{}}
+    \toprule
+    误差量 & 平均值 & RMSE & 中位数 & P95 & 最大值 \\
+    & /$^\circ$ & /$^\circ$ & /$^\circ$ & /$^\circ$ & /$^\circ$ \\
+    \midrule
+    大臂方向 & 8.77 & 9.76 & 7.67 & 16.77 & 23.66 \\
+    前臂方向 & 6.17 & 7.12 & 5.87 & 11.05 & 29.21 \\
+    肘角绝对误差 & 3.06 & 4.22 & 2.25 & 9.37 & 11.08 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\linewidth]{figures/visual_truth_v02_elbow.pdf}
+  \caption{EM 与双手机视觉肘角。(a) 时序，视觉无有效样本的区间留空而不插值；
+  (b) 留出样本绝对误差，灰点为两种系统同时处于 $0^\circ$ 或 $90^\circ$ 限位的样本。
+  浅橙色时间块只用于固定参数估计，不进入误差统计。}
+  \label{fig:ch6_visual_elbow}
+\end{figure}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\linewidth]{figures/visual_truth_v02_direction_error.pdf}
+  \caption{留出样本中的大臂和前臂方向夹角误差。(a) 时序，周期性空白为拟合块；
+  (b) 经验累积分布，圆点和方块分别标出中位数和 P95。}
+  \label{fig:ch6_visual_direction}
+\end{figure}
+
+肘角统计需要注意限位的影响。EM 肘角和视觉肘角都被限制在 $[0^\circ,90^\circ]$，
+两者同时处于限位时误差恰为零。983 个留出样本中有 133 个（13.5\%）属于这种情况，
+主要来自 40--190 s 的长时间屈肘保持（图~\ref{fig:ch6_visual_elbow}）。剔除这些样本后，
+肘角 RMSE 和 P95 分别为 $4.54^\circ$ 和 $9.54^\circ$，略高于全部留出样本的
+$4.22^\circ$ 和 $9.37^\circ$；结论不变，但更保守的数值应同时报告。此外，275 s 之后的
+小角度屈伸段误差明显增大，该段 RMSE 为 $7.45^\circ$：EM 肘角稳定在
+$20^\circ$--$25^\circ$，视觉肘角却在 $15^\circ$--$35^\circ$ 之间阶跃变化，
+更符合视觉侧平面姿态分支切换的特征，而不是人体动作本身。
+
+图~\ref{fig:ch6_visual_ba}给出肘角的 Bland--Altman 分析~\cite{bland1986statistical}。
+EM 相对视觉的平均偏差为 $+0.50^\circ$，95\% 一致性界限为
+$-7.73^\circ$ 至 $+8.72^\circ$。偏差接近零，说明拟合块确定的零点和增益在留出块中没有
+明显漂移；界限宽度主要来自上述 275 s 后的视觉阶跃和 $90^\circ$ 附近的单侧限位
+（图中右侧斜带）。由于相邻 5 Hz 样本并不独立，这里的一致性界限只作描述性使用。
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\linewidth]{figures/visual_truth_v02_bland_altman.pdf}
+  \caption{留出样本肘角的一致性。(a) EM 与视觉肘角散点及等值线；(b) Bland--Altman 图，
+  实线为平均偏差，虚线为 $\pm1.96$ 倍标准差一致性界限。}
+  \label{fig:ch6_visual_ba}
+\end{figure}
+
+两部手机共同可见帧中的标记方向差中位数已达到大臂 $5.82^\circ$、前臂 $6.74^\circ$，
+因此视觉--EM 差值包含视觉参考自身误差。约 50 s 处两个肢段方向误差同时增大而肘角误差
+仍较小。若两个方向受到相同旋转 $R$，则
+$(R\hat{\boldsymbol u})^T(R\hat{\boldsymbol f})=
+\hat{\boldsymbol u}^T\hat{\boldsymbol f}$，因此共同坐标旋转会影响绝对方向，但基本保持两肢段
+相对夹角。由于固定参数与留出
+样本来自同一次长记录，本结果应表述为“跨模态留出一致性”，而不是完全独立的绝对真值精度。
+
+\section{躯干碰撞保护}
+\label{sec:ch6_collision}
+
+\subsection{方法}
+
+操作者执行贴身和胸前内收动作。诊断文件逐帧同时保存未保护目标、保护后目标、最小躯干
+间隙、限制部位和肩 roll 修正量，因此无需重复第二条相同轨迹，也无需在真机上关闭保护。
+主要指标为保护前后最小间隙、低于 25 mm 的帧数、几何穿入帧以及过滤器介入时的修正量。
+
+\subsection{结果}
+
+记录包含 8460 帧、173.90 s，有效采样率 48.64 Hz。过滤前有 4492 帧（53.10\%）低于
+25 mm，最小间隙为 $-3.70$ mm；保护后最小间隙为 25.00 mm，无低于门槛或穿入帧。
+
+\begin{table}[htbp]
+  \centering
+  \caption{25 mm 躯干碰撞保护的同帧结果}
+  \label{tab:ch6_collision_results}
+  \begin{tabular}{@{}lrr@{}}
+    \toprule
+    指标 & 过滤前目标 & 保护后目标 \\
+    \midrule
+    最小间隙/mm & $-3.70$ & 25.00 \\
+    间隙 P05/mm & 18.95 & 25.00 \\
+    间隙中位数/mm & 23.47 & 25.00 \\
+    低于 25 mm 的帧数 & 4492 & 0 \\
+    几何穿入帧数 & 1 & 0 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+介入帧中肩 roll 修正量中位数为 $2.84^\circ$、P95 为 $2.92^\circ$、最大值为
+$14.27^\circ$；限制部位主要为大臂。图~\ref{fig:ch6_collision_guard}表明过滤器只在
+间隙不足时施加必要修正。
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\linewidth]{figures/collision_guard_clearance.pdf}
+  \caption{同一目标帧在碰撞保护前后的最小躯干间隙 (a) 及肩 roll 修正量 (b)。
+  灰色竖条为记录中断，曲线在中断处断开；倒三角标出修正量超过 $5^\circ$ 的帧。}
+  \label{fig:ch6_collision_guard}
+\end{figure}
+
+修正量的分布具有明显的两种模式。持续贴身阶段的修正量稳定在约 $3^\circ$，对应
+P95 $2.92^\circ$；超过 $5^\circ$ 的 6 个尖峰中有 5 个恰好位于记录中断（每次约
+0.4--1.4 s，共 8 次）之后的第一帧，包括唯一的几何穿入帧（82.18 s，$-3.70$ mm）。
+这说明最深的未保护目标并非来自连续动作，而是来自输入恢复时目标的一次性跳变；过滤器
+在该帧即把间隙恢复到 25 mm，随后修正量回到常规水平。由于真机桥还对命令速度进行限幅，
+此类单帧修正不会以阶跃形式传递到关节。
+
+该实验验证的是机器人目标的几何过滤，而不是实体接触力学，因此不能表述为任意环境和任意
+动作下的绝对无碰撞保证。
+
+\section{G1 真机执行性能}
+\label{sec:ch6_g1}
+
+图~\ref{fig:ch6_g1_setup}为真机实验现场：操作者佩戴 EM 设备，G1 在吊架保护下以左臂跟随操作者动作。
+
+\begin{figure}[htbp]
+  \centering
+  \IfFileExists{figures/ch6_g1_experiment.jpg}%
+    {\includegraphics[width=0.85\linewidth]{figures/ch6_g1_experiment.jpg}}%
+    {\fbox{\parbox[c][5.5cm][c]{0.8\linewidth}{\centering\small 待放入照片\\[0.4em]
+      {\ttfamily\footnotesize ch6\_g1\_experiment.jpg}\\[0.4em]
+      操作者与 G1 同框，最好选左臂明显抬起的一帧}}}
+  \caption{G1 真机跟踪实验现场。}
+  \label{fig:ch6_g1_setup}
+\end{figure}
+
+\subsection{渐进式上机验证}
+
+正式试验前已完成只读状态检查、零动作接管、固定肘部、单关节、小范围组合、扩大包络和
+绝对对齐等渐进验证。单关节与小范围组合共完成 33 轮，其中 32 轮完整结束，1 轮因目标流
+陈旧而安全中止；完整试次共 56750 帧。表~\ref{tab:ch6_single_joint}汇总已覆盖范围。
+
+\begin{table}[htbp]
+  \centering
+  \small
+  \caption{G1 左臂单关节渐进跟踪结果}
+  \label{tab:ch6_single_joint}
+  \begin{tabularx}{\linewidth}{@{}lXcrr@{}}
+    \toprule
+    关节 & 已覆盖范围 & 完整试次数 & RMSE 范围 & 最大绝对误差 \\
+    \midrule
+    shoulder pitch & $5$--$20^\circ$ 单侧包络 & 5 & $0.88$--$1.35^\circ$ & $2.96^\circ$ \\
+    shoulder roll & $5$--$20^\circ$ 包络 & 5 & $1.36$--$1.79^\circ$ & $3.39^\circ$ \\
+    shoulder yaw & $\pm5$--$\pm15^\circ$ & 4 & $0.51$--$0.71^\circ$ & $1.26^\circ$ \\
+    elbow & $5$--$45^\circ$，$3$--$5^\circ$/s & 6 & $0.27$--$0.60^\circ$ & $1.54^\circ$ \\
+    wrist roll & $\pm5$--约 $\pm30^\circ$ & 5 & $0.29$--$0.36^\circ$ & $0.90^\circ$ \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+五关节 $5^\circ$ 组合试验中，pitch、roll、yaw、elbow、wrist 的 RMSE 分别为
+$0.60^\circ$、$1.39^\circ$、$0.54^\circ$、$0.34^\circ$ 和 $0.34^\circ$，最大误差分别为
+$1.76^\circ$、$2.37^\circ$、$1.06^\circ$、$0.83^\circ$ 和 $0.86^\circ$。五个关节同时达到至少 $2.5^\circ$ 幅值的累计时间
+为 3.92 s，说明记录中确有协同动作。roll 的单关节及组合误差相对较大，与横向抬臂时负载
+增大相符，但未超过 $5^\circ$ 硬停止阈值。
+
+\subsection{正式协议}
+
+正式协议采用 pitch/roll/yaw/elbow/wrist 为
+$60/60/25/60/30^\circ$ 的相对安全包络，pitch 和 roll 重力前馈峰值均为
+$3\,\mathrm{N\!\cdot\!m}$。绝对对齐结束后的跟踪段才进入统计。
+
+\begin{table}[htbp]
+  \centering
+  \caption{G1 正式试验协议}
+  \label{tab:ch6_g1_protocol}
+  \begin{tabularx}{\linewidth}{@{}lXrrr@{}}
+    \toprule
+    协议 & 动作 & 时长 & 最大速度 & 重复数 \\
+    \midrule
+    R0 & 绝对对齐后保持当前五关节姿态 & 60 s & $5^\circ$/s & 3 \\
+    R1 & 固定顺序的五关节动态跟随与回中 & 240 s & $5^\circ$/s & 3 \\
+    R2 & 与 R1 相同的动作 & 240 s & $8^\circ$/s & 3 \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+跟踪误差定义为安全桥下发命令角与编码器角之差
+\begin{equation}
+  e_i(k)=\operatorname{wrap}_{[-\pi,\pi)}[q_{d,i}(k)-q_{\mathrm{act},i}(k)],
+  \label{eq:ch6_g1_error}
+\end{equation}
+并计算 RMSE、P95 和最大绝对误差。安全裁剪率、UDP 目标年龄和 IMU 倾角单独报告。
+
+\subsection{跟踪结果}
+
+九次有效试次共 81009 帧、27 min。表~\ref{tab:ch6_g1_results}以“RMSE/P95”给出三次
+重复的均值和样本标准差，最后一列为各协议的全局最大误差。
+
+\begin{table}[htbp]
+  \centering
+  \scriptsize
+  \caption{正式 R0/R1/R2 跟踪误差（RMSE/P95，均值$\pm$样本标准差，单位：$^\circ$）}
+  \label{tab:ch6_g1_results}
+  \resizebox{\linewidth}{!}{%
+  \begin{tabular}{@{}lrrrrrr@{}}
+    \toprule
+    协议 & pitch & roll & yaw & elbow & wrist & 全局最大 \\
+    \midrule
+    R0 & $1.14\!\pm\!0.07/1.45\!\pm\!0.06$
+       & $0.76\!\pm\!0.09/0.87\!\pm\!0.17$
+       & $0.53\!\pm\!0.41/0.80\!\pm\!0.51$
+       & $1.80\!\pm\!0.06/1.93\!\pm\!0.01$
+       & $0.17\!\pm\!0.05/0.30\!\pm\!0.05$ & 2.52 \\
+    R1 & $1.31\!\pm\!0.04/2.20\!\pm\!0.10$
+       & $1.06\!\pm\!0.04/1.73\!\pm\!0.11$
+       & $0.73\!\pm\!0.10/1.44\!\pm\!0.35$
+       & $1.44\!\pm\!0.11/1.96\!\pm\!0.06$
+       & $0.31\!\pm\!0.03/0.57\!\pm\!0.03$ & 3.15 \\
+    R2 & $1.33\!\pm\!0.05/2.26\!\pm\!0.07$
+       & $1.08\!\pm\!0.01/2.01\!\pm\!0.15$
+       & $0.74\!\pm\!0.04/1.40\!\pm\!0.15$
+       & $1.42\!\pm\!0.05/1.98\!\pm\!0.07$
+       & $0.35\!\pm\!0.03/0.65\!\pm\!0.02$ & 3.15 \\
+    \bottomrule
+  \end{tabular}}
+\end{table}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\linewidth]{figures/g1_formal_error_summary.pdf}
+  \caption{正式 R0/R1/R2 的五关节跟踪误差。(a) RMSE；(b) P95 绝对误差；(c) 平均有符号
+  误差 $\bar e_i$。柱高为三次重复的均值，误差棒为样本标准差。}
+  \label{fig:ch6_g1_error_summary}
+\end{figure}
+
+所有关节 RMSE 均值低于 $1.81^\circ$，P95 均值低于 $2.27^\circ$，最大误差不超过
+$3.16^\circ$。R1 与 R2 的各关节 RMSE 差异不超过 $0.04^\circ$，表明在该动作和包络内
+将最大命令速度由 $5^\circ$/s 提高到 $8^\circ$/s 未造成明显误差增长。
+
+误差的主要成分是稳态偏差，而不是动态滞后。图~\ref{fig:ch6_g1_error_summary}(c) 中，
+肩 pitch、肩 roll 和肘关节的平均有符号误差在三种协议中分别稳定在约 $-1.2^\circ$、
+$+0.9^\circ$ 和 $-1.2^\circ$ 至 $-1.8^\circ$。按 $\mathrm{RMSE}^2=\bar e^2+\sigma_e^2$
+分解，偏差项在 R0 中占这三个关节均方误差的 97\%--99\%，在 R1/R2 中仍占 70\%--84\%。
+图~\ref{fig:ch6_g1_timeseries}的误差条带也显示，误差在平台段保持近似常值，在运动段
+并未随速度明显增大；例如肘关节命令为 $0^\circ$ 时编码器稳定在约 $2^\circ$。这解释了
+两个现象：一是静止保持的 R0 肘关节 RMSE（$1.81^\circ$）反而高于动态的 R1/R2
+（约 $1.43^\circ$），因为 R0 几乎全部由稳态段组成；二是提高最大速度对 RMSE 几乎没有影响。
+该偏差与无积分项的位置 PD 控制在重力和摩擦下的稳态误差相符；pitch/roll 有重力前馈，
+肘关节没有，R0 中肘关节偏差也最大。若需进一步降低误差，应优先补偿稳态偏差，而不是提高带宽。
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\linewidth]{figures/g1_formal_tracking_timeseries.pdf}
+  \caption{R1 与 R2 代表性试次（按五关节平均 RMSE 取中位试次，避免人为挑选）的安全命令角
+  $q_d$、编码器角 $q_{\mathrm{act}}$ 及其误差 $q_d-q_{\mathrm{act}}$（每个关节下方的窄条，范围 $\pm3.5^\circ$）。}
+  \label{fig:ch6_g1_timeseries}
+\end{figure}
+
+九次试验中任一单关节裁剪率均低于 5\%；单次最大裁剪率在 R1、R2 中分别为 4.61\% 和
+2.52\%，elbow 从未裁剪。裁剪表示源目标超出安全包络，不影响“安全命令--编码器”误差
+的有效性，但说明被裁掉的那部分人体动作没有被执行。
+
+\begin{table}[htbp]
+  \centering
+  \small
+  \caption{正式试验的单关节安全裁剪率（\%，均值$\pm$样本标准差）}
+  \label{tab:ch6_g1_clipping}
+  \begin{tabular}{@{}lrrrrrr@{}}
+    \toprule
+    协议 & pitch & roll & yaw & elbow & wrist & 单次最大值 \\
+    \midrule
+    R0 & $0.00\pm0.00$ & $0.00\pm0.00$ & $0.00\pm0.00$
+       & $0.00\pm0.00$ & $0.00\pm0.00$ & 0.00 \\
+    R1 & $1.37\pm2.22$ & $0.00\pm0.00$ & $2.45\pm1.87$
+       & $0.00\pm0.00$ & $0.41\pm0.55$ & 4.61 \\
+    R2 & $1.24\pm1.26$ & $0.31\pm0.54$ & $0.99\pm0.55$
+       & $0.00\pm0.00$ & $0.74\pm0.80$ & 2.52 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+R0、R1、R2 的 UDP 目标年龄 P95 分别为 2.943、3.418 和 2.770 ms，超过 250 ms 的帧
+比例分别为 0.489\%、0.344\% 和 0.369\%；最大 IMU 倾角分别为 $1.96^\circ$、
+$2.57^\circ$ 和 $2.58^\circ$。目标年龄分布见图~\ref{fig:ch6_target_age}。
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\linewidth]{figures/g1_formal_target_age_cdf.pdf}
+  \caption{正式试验的 UDP 目标年龄分布。(a) 经验累积分布；(b) 超越概率 $1-F$ 的双对数图，
+  用于显示长尾，虚线分别为 20 ms（一个 50 Hz 周期）、250 ms 参考线和 750 ms 陈旧停止阈值。}
+  \label{fig:ch6_target_age}
+\end{figure}
+
+分布有三个特征。第一，中位数约 0.66--1.0 ms，说明大多数控制周期都拿到了刚到达的目标。
+第二，20 ms 处的台阶对应桥接端一个 50 Hz 周期没有收到新包；该台阶主要集中在个别试次
+（R1 第 1 次 9.5\%、R2 第 1 次 7.6\% 的帧位于 15--30 ms，其余试次不超过 2.1\%），
+属于试次相关的网络或调度抖动，而不是协议之间的系统差异。第三，最长目标年龄为
+402--421 ms，长尾在约 400 ms 处截止，距 750 ms 陈旧停止阈值仍有约 330 ms 余量，
+因此九次正式试验均未触发看门狗停止。
+
+开发期间共保存 135 份真机日志。其全量统计见表~\ref{tab:ch6_all_logs}。这些日志包含对齐、
+开发中止和不同关节组合，只用于描述执行链的总体量级，不被解释为 135 次正式独立重复。
+
+\begin{table}[htbp]
+  \centering
+  \small
+  \caption{135 份 G1 真机日志的全量统计}
+  \label{tab:ch6_all_logs}
+  \begin{tabularx}{0.82\linewidth}{@{}Xr@{}}
+    \toprule
+    指标 & 全量结果 \\
+    \midrule
+    文件/帧数/记录时长 & 135 份/495420 帧/165.1 min \\
+    目标年龄中位数/P95/最大值 & 0.802/4.278/742.7 ms \\
+    超过 250 ms 的帧 & 2637 帧，0.532\% \\
+    最大 IMU 倾角 & $2.96^\circ$ \\
+    全量 RMSE P/R/Y/E/W & $1.17/1.39/0.43/0.94/0.23^\circ$ \\
+    全量最大误差 P/R/Y/E/W & $5.06/4.00/2.71/4.83/1.04^\circ$ \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+目标年龄主体处于毫秒量级，但存在稀疏长尾。已确认的陈旧目标事件均执行“停止跟随--平滑
+降低 Arm SDK 权重--保存日志”，随后相同或更大范围的重试能够完成。该结果证明看门狗和
+释放流程确实介入；增大超时只能减少停止次数，不能改善数据本身的新鲜度。
+
+\section{综合讨论与剩余实验}
+\label{sec:ch6_discussion}
+
+现有结果形成了完整的分层证据：S01--S10 表明重新佩戴后能够稳定生成可发布参数；双手机
+留出验证中，大臂方向、前臂方向和肘角 RMSE 分别为 $9.76^\circ$、$7.12^\circ$ 和
+$4.22^\circ$（剔除双侧限位样本后肘角为 $4.54^\circ$）；碰撞过滤把保护后目标维持在
+25 mm 几何边界；G1 正式关节 RMSE 均低于 $1.81^\circ$，且以稳态偏差为主。因此当前主要
+误差来自人体绝对方向估计和跨模态坐标对齐，而不是机器人底层关节跟踪。
+
+\begin{table}[htbp]
+  \centering
+  \small
+  \caption{各实验模块的证据状态}
+  \label{tab:ch6_evidence_status}
   \begin{tabularx}{\linewidth}{@{}lXX@{}}
     \toprule
-    设备/软件 & 当前配置 & 用途 \\
+    模块 & 已获得的证据 & 结论边界或剩余工作 \\
     \midrule
-    电磁位姿系统 & 胸部发射器；大臂、前臂各一只接收器；约 50 Hz & 在线人体手臂估计 \\
-    手机 A、B & 后置主摄、$1920\times1080$、60 fps、固定支架 & 双视角独立视觉参考 \\
-    ChArUco 板 & $8\times6$ 方格；方格 40 mm；内部标记 30 mm & 内参和双相机外参 \\
-    肢段 ArUco 板 & DICT\_4X4\_50；ID 10/20；黑框边长 60 mm & 肢段姿态参考 \\
-    Unitree G1 & 23 自由度模型；真机使用 FSM 500 & 慢速左臂跟随验证 \\
-    ROS 2 与 Unitree SDK & Docker 中运行 ROS 2；宿主机运行 SDK & 采集和真机桥接 \\
+    重复标定 & S01--S10 完整，10/10 可发布 & 仅限本操作者和当前安装流程 \\
+    人体姿态 & 983 个视觉留出样本 & 跨模态一致性，不是绝对光学真值 \\
+    碰撞保护 & 8460 帧同帧保护前/后比较 & 几何间隙，不代表实体接触力学 \\
+    G1 执行 & R0/R1/R2 各 3 次及渐进试验 & 证明安全命令跟踪，不代表任务成功 \\
+    任务级演示 & 尚未形成正式重复结果 & 需报告成功率、时间和失败原因 \\
     \bottomrule
   \end{tabularx}
 \end{table}
 
-手机型号、镜头、实际帧率、机器人固件版本、WEMT 设备编号及计算机硬件应在最终实验完成后
-填入论文附表，不能用“unknown”代替可获取的信息。
-
-\subsection{现场布置}
-\label{subsec:ch6_physical_layout}
-
-电磁发射器固定在操作者胸部，大臂接收器位于左肘上方约 8--12 cm，前臂接收器位于腕横纹
-上方约 5--8 cm。两块视觉标记分别固定在对应肢段外侧，不跨越关节。手机 A 位于正前方，
-手机 B 位于左前侧或左侧，两光轴夹角约 $60^\circ$--$90^\circ$，与左肩距离约
-1.5--2.5 m。双相机外参标定以后，任一支架发生移动都使该次外参失效。
-
-真机实验使用吊架防跌，由一人操作计算机、一人负责手柄和实体急停。实时跟随时 G1 双脚
-着地，吊架只保留防跌余量；机器人周围不得有人、桌椅或线缆。
-
-\section{实验单位、样本设计与数据分层}
-\label{sec:ch6_sampling_design}
-
-\subsection{层级化实验单位}
-\label{subsec:ch6_hierarchical_units}
-
-连续数据具有明显的时间相关性，因此不能把 50 Hz 采集的每一帧视为独立样本。本研究采用
-以下层级：
-\begin{enumerate}[label=\arabic*)]
-  \item 参与者：独立人体个体；
-  \item 安装：设备被完全拆下、重新佩戴并重新标定的一次会话；
-  \item 试次：安装内一次完整动作往返或一次静态姿势重建；
-  \item 保持段/动态段：试次中用于计算特定指标的时间窗口；
-  \item 帧：用于在窗口内形成误差分布，但不直接增加参与者或安装样本量。
-\end{enumerate}
-
-主要可行性方案至少包含 1 名主要参与者和 10 次独立重新佩戴。每次安装都重新完成标定和
-独立评价动作；每个静态终点至少离开后重新构建 3 次。若只包含一名参与者，论文结论应限定
-为工程可行性和跨安装重复性，不能外推为一般人群性能。若增加其他参与者，应事先确认伦理
-审批与知情同意要求。
-
-\subsection{预实验与正式实验分离}
-\label{subsec:ch6_pilot_formal_separation}
-
-开发阶段已经保存的实机接管、范围递增和通信超时记录用于验证日志和停止流程、选择正式
-实验的速度与包络，以及发现 roll 负载和目标流停顿等问题。由于这些数据参与了参数选择，
-不能再作为采用同一阈值的独立确认数据。论文应将其标记为 pilot/commissioning data，
-单独展示或放入附录。
-
-正式实验开始的判据是：视觉后处理可完成、动作脚本冻结、安全阈值冻结、代码版本和配置
-文件已归档。此后若修改算法或阈值，应开始新的数据批次，而不能与旧批次无说明合并。
-
-\subsection{会话目录与元数据}
-\label{subsec:ch6_metadata}
-
-每次安装建立独立目录，并至少保存参与者匿名编号、安装编号、当地/UTC 时间、Git 提交、
-关键文件校验值、标定 YAML、reference NPZ、retargeting NPZ、原始视频、相机参数、动作
-时间表、真机 CSV、LowState 记录、终端输出和异常说明。失败试验同样保留，并记录失败发生在哪
-一层。只保留“最好看”的成功试验会高估系统性能。
-
-\section{独立视觉参考系统}
-\label{sec:ch6_visual_reference}
-
-\subsection{相机内参与双相机外参}
-\label{subsec:ch6_camera_calibration}
-
-每台手机使用正式实验相同的分辨率、主摄镜头、焦距和防抖设置完成 ChArUco 内参标定。
-设空间点为 $\boldsymbol X$，相机投影模型为
-\begin{equation}
-  s\begin{bmatrix}u&v&1\end{bmatrix}^{\mathrm T}
-  =\boldsymbol K
-  \begin{bmatrix}\boldsymbol R&\boldsymbol t\end{bmatrix}
-  \begin{bmatrix}\boldsymbol X&1\end{bmatrix}^{\mathrm T},
-  \label{eq:ch6_camera_projection}
-\end{equation}
-其中 $\boldsymbol K$ 为相机内参，镜头畸变在投影前由 OpenCV 模型校正。第 $j$ 个角点的
-重投影误差为
-\begin{equation}
-  e_{\mathrm{reproj},j}
-  =\left\|\boldsymbol z_j-\hat{\boldsymbol z}_j\right\|_2.
-  \label{eq:ch6_reprojection_error}
-\end{equation}
-
-每台手机至少使用 25--40 张覆盖画面中心、边缘、不同距离和不同倾角的清晰图像。平均重投影
-误差的工程目标为小于 1 pixel，并优先争取小于 0.5 pixel。最终论文同时报告均值、中位数、
-P95 和最大重投影误差，不能只给标定软件返回的一个总值。
-
-双相机外参使用 15--20 对两台相机共同看到的 ChArUco 静止姿势求解。设相机 A 到相机 B 的
-固定变换为
-\begin{equation}
-  {}^{B}\boldsymbol T_A=
-  \begin{bmatrix}
-    {}^{B}\boldsymbol R_A&{}^{B}\boldsymbol t_A\\
-    \boldsymbol 0^{\mathrm T}&1
-  \end{bmatrix}.
-  \label{eq:ch6_stereo_transform}
-\end{equation}
-外参完成后，用固定小标记分别由两台手机估计姿态并变换到共同坐标系。两台相机所得标记
-方向差作为视觉系统自身一致性指标，工程目标优先控制在 $2^\circ$--$3^\circ$。视觉系统
-经过上述标定后仍被称为“视觉参考”，而不是无误差的绝对真值。
-
-\subsection{视觉标记到人体肢段的对齐}
-\label{subsec:ch6_marker_segment_alignment}
-
-平面标记的坐标轴通常不与肱骨和前臂纵轴完全平行。每次重新安装标记后，利用 DOWN、
-FORWARD 和 SIDEWAYS 等参考姿势联合估计：双相机共同坐标系到人体/EM标准坐标系的旋转、
-两个标记局部坐标系中的肢段纵轴，以及评价轴向旋转时的标记--肢段固定旋转。这些对齐数据
-只用于视觉系统标定，不能同时作为独立精度评价样本。
-
-视觉大臂和前臂方向分别记为 $ {}^{B}\boldsymbol u_v$ 和 $ {}^{B}\boldsymbol f_v$。视觉
-几何肘部伸展量按与第4章相同的约定计算：
-\begin{equation}
-  q_{e,v}=\arcsin\left[
-  \operatorname{clip}\left(
-  {}^{B}\boldsymbol u_v^{\mathrm T}
-  {}^{B}\boldsymbol f_v,-1,1\right)
-  \right].
-  \label{eq:ch6_visual_elbow_angle}
-\end{equation}
-
-\subsection{时间同步}
-\label{subsec:ch6_time_synchronization}
-
-两台手机没有硬件同步。正式录像开始和结束时使用两台画面共同可见的 LED 亮灭事件，得到
-两段视频的对应时刻。随后执行一次约 $20^\circ$ 的明显肘部屈伸，使视觉肘角和 EM 肘角
-都出现易于识别的动态事件，用于视觉时间线与 ROS 日志对齐。
-
-若起点和终点均有同步事件，则用仿射时间模型校正长录像的偏移和时钟漂移：
-\begin{equation}
-  t_{\mathrm{EM}}=a\,t_{\mathrm{video}}+b.
-  \label{eq:ch6_affine_time_alignment}
-\end{equation}
-参数 $a,b$ 由开始和结束事件估计，并用中间肘部动作做一致性检查。视觉方向和肘角最终
-插值到 EM 时间戳。插值只用于时间对齐，不填补长时间标记遮挡；超过预设最大间隔的区域仍
-标记为无效。
-
-\section{人体姿态估计准确性与重新佩戴实验}
-\label{sec:ch6_human_estimation_experiment}
-
-\subsection{每次安装的标准流程}
-\label{subsec:ch6_installation_protocol}
-
-每次安装按以下固定顺序执行：
-\begin{enumerate}[label=\arabic*)]
-  \item 完全拆下并重新安装发射器、两只接收器和两块视觉标记；
-  \item 完成 EM 静态质量、接收器身份、前臂旋转轴和七参考姿势标定；
-  \item 保存标定 YAML 和 reference NPZ，检查是否具有真机资格；
-  \item 录制独立视觉评价视频，同时以 dry-run 模式保存 retargeting NPZ；
-  \item 完成动作分段和数据质量检查；
-  \item 只有独立评价数据有效时，才选择其中的轨迹进行离线碰撞回放或真机实验。
-\end{enumerate}
-
-标定和独立评价必须分开录制。设备或标记一旦移动，本次安装立即结束，不能仅通过修改对齐
-参数继续使用原标定。
-
-\subsection{标准动作矩阵}
-\label{subsec:ch6_human_action_matrix}
-
-所有动作缓慢完成：移动阶段为 3--5 s，终点保持 5 s。除专门的躯干测试外，躯干保持不动；
-除旋前/旋后测试外，手掌保持中立。动作矩阵见表~\ref{tab:ch6_human_actions}。
-
-\begin{table}[htbp]
-  \centering
-  \caption{人体估计与重新佩戴评价动作}
-  \label{tab:ch6_human_actions}
-  \begin{tabularx}{\linewidth}{@{}lXlX@{}}
-    \toprule
-    编号 & 动作 & 重复 & 主要目的 \\
-    \midrule
-    H0 & DOWN 静止 & 1$\times$5 s & 零位、漂移和静态噪声 \\
-    H1 & 直臂下垂 & 3 & 肘角和终点重复性 \\
-    H2 & 直臂前举约 $30^\circ,60^\circ,90^\circ$ & 各3 & 矢状面大臂方向 \\
-    H3 & 直臂侧举约 $30^\circ,60^\circ,90^\circ$ & 各3 & 额状面大臂方向 \\
-    H4 & 前左斜向举到肩高 & 3 & 三维组合方向 \\
-    H5 & 大臂下垂、肘部屈伸 & 3往返 & 肘角和无关关节串扰 \\
-    H6 & 肘弯 $60^\circ$--$90^\circ$、双向转掌 & 3往返 & wrist 与 yaw 分离 \\
-    H7 & 弯肘前举到 FORWARD & 3往返 & 弯肘状态方向和 yaw \\
-    H8 & 手臂相对躯干固定，躯干左右转约 $15^\circ$ & 2 & 躯干相对不变性 \\
-    H9 & 胸前接近躯干并返回 & 3 & 碰撞层输入轨迹 \\
-    \bottomrule
-  \end{tabularx}
-\end{table}
-
-表中的 $30^\circ,60^\circ,90^\circ$ 只是覆盖工作空间的动作提示，实际角度由视觉系统
-测量，不以参与者凭感觉摆到精确角度作为真值。直臂状态不把 shoulder yaw 和 wrist roll
-作为主要精度指标。
-
-\subsection{方向和肘角误差}
-\label{subsec:ch6_direction_elbow_errors}
-
-设 EM 估计方向为 $\hat{\boldsymbol u},\hat{\boldsymbol f}$，同步视觉参考方向为
-$\boldsymbol u_v,\boldsymbol f_v$，方向误差为
-\begin{align}
-  e_u&=\arccos\left[
-  \operatorname{clip}\left(
-  \hat{\boldsymbol u}^{\mathrm T}\boldsymbol u_v,-1,1\right)\right],
-  \label{eq:ch6_upper_direction_error}\\
-  e_f&=\arccos\left[
-  \operatorname{clip}\left(
-  \hat{\boldsymbol f}^{\mathrm T}\boldsymbol f_v,-1,1\right)\right].
-  \label{eq:ch6_forearm_direction_error}
-\end{align}
-肘角误差为
-\begin{equation}
-  e_e=\left|
-  \operatorname{wrap}_{[-\pi,\pi)}
-  \left(q_e-q_{e,v}\right)\right|.
-  \label{eq:ch6_elbow_error}
-\end{equation}
-
-每个保持段先计算该段的 RMSE、中位数、P95 和最大误差，再以试次和安装为单位汇总。动态
-动作另外报告随姿态范围变化的误差曲线。若视觉参考自身双相机方向差较大，应同时展示该不
-确定度，不能把视觉误差全部归因于 EM 方法。
-
-\subsection{静态稳定性和终点重复性}
-\label{subsec:ch6_static_repeatability}
-
-对长度为 $N$ 的某关节保持段，静态均值和标准差为
-\begin{equation}
-  \bar q_i=\frac{1}{N}\sum_{k=1}^{N}q_i(k),\qquad
-  \sigma_{q_i}=
-  \sqrt{\frac{1}{N-1}
-  \sum_{k=1}^{N}\left(q_i(k)-\bar q_i\right)^2}.
-  \label{eq:ch6_static_joint_statistics}
-\end{equation}
-对周期角先展开到同一连续分支后再计算，避免 $-\pi/\pi$ 边界人为放大方差。静态方向使用
-球面平均方向及测地角离散度，不直接对三个笛卡尔分量分别计算标准差。
-
-终点重复性由同一安装内三次重新构建姿势的代表值差异评价；跨安装重复性则比较 10 次独立
-安装中的同一动作终点。前者主要反映动作重建和短期噪声，后者还包含重新佩戴与重新标定的
-变化，两者应分开报告。
-
-\section{模型对照与消融实验}
-\label{sec:ch6_model_ablations}
-
-\subsection{上臂方向模型}
-\label{subsec:ch6_upper_model_ablation}
-
-为判断仿射椭球是否真正改善独立动作，而非仅更好地拟合标定姿势，使用同一组原始接收器
-轨迹离线比较大臂接收器姿态法、球面位置法和仿射位置法。所有方法使用相同训练参考姿势和
-完全相同的独立评价帧。主要指标为视觉大臂方向误差、超出模型一致性门槛的帧比例和跨安装
-离散程度。若某方法训练残差较低但独立动作误差没有改善，应如实报告过拟合或覆盖不足。
-
-\subsection{安装级肘角修正}
-\label{subsec:ch6_elbow_ablation}
-
-在相同几何方向估计上比较
-\begin{equation}
-  q_{e,\mathrm{uncal}}=q_{e,g}
-  \label{eq:ch6_uncalibrated_elbow}
-\end{equation}
-与
-\begin{equation}
-  q_{e,\mathrm{cal}}=
-  \operatorname{clip}(s_e q_{e,g}+b_e,0,\pi/2).
-  \label{eq:ch6_calibrated_elbow}
-\end{equation}
-比较只使用未参与 $s_e,b_e$ 拟合的独立屈伸动作。报告肘角 RMSE、端点偏差和不同安装中
-增益/偏置的分布。不能用参与拟合的参考点同时证明修正后的泛化精度。
-
-\subsection{单接收器与双接收器基线}
-\label{subsec:ch6_single_dual_baseline}
-
-若旧单接收器链能够在相同坐标和动作定义下稳定运行，则以相同动作比较单接收器和双接收器
-的方向和肘角估计。若两种方法无法从同一次原始数据公平重建，应把此项列为辅助实验，不强行
-给出优劣结论。
-
-\section{碰撞保护实验}
-\label{sec:ch6_collision_experiment}
-
-\subsection{同轨迹开启/关闭对照}
-\label{subsec:ch6_collision_ablation}
-
-碰撞保护消融采用同一条记录轨迹的离线回放。首先记录包含大臂贴近身体、直臂下垂内收、
-弯肘胸前内收和标准侧举的五关节轨迹，然后分别在 C0（跳过碰撞过滤器）和 C1（启用保护且
-$d_{\min}=25\,\mathrm{mm}$）条件下处理。两种条件调用与在线重定向节点相同的正运动学、
-躯干几何和安全投影代码，因此其差异仅来自碰撞保护是否启用。使用同一输入轨迹可消除
-操作者重复动作差异造成的混杂；真机实验始终启用碰撞保护，不执行关闭保护的危险对照。
-
-\subsection{碰撞评价指标}
-\label{subsec:ch6_collision_metrics}
-
-设总有效帧数为 $N$，原始间隙和安全间隙分别为 $d_{\mathrm{raw}}(k)$ 与
-$d_{\mathrm{safe}}(k)$。定义
-\begin{align}
-  d_{\min}^{\mathrm{raw}}&=\min_k d_{\mathrm{raw}}(k),
-  &d_{\min}^{\mathrm{safe}}&=\min_k d_{\mathrm{safe}}(k),
-  \label{eq:ch6_min_clearances}\\
-  r_{\mathrm{penetration}}
-  &=\frac{1}{N}\sum_{k=1}^{N}\mathbb{I}[d(k)<0],
-  &r_{\mathrm{active}}
-  &=\frac{1}{N}\sum_{k=1}^{N}
-  \mathbb{I}[\text{filter active}],
-  \label{eq:ch6_collision_rates}\\
-  r_{\mathrm{hold}}
-  &=\frac{1}{N}\sum_{k=1}^{N}
-  \mathbb{I}[\text{previous safe target held}].
-  \label{eq:ch6_collision_hold_rate}
-\end{align}
-另外报告 shoulder roll 修正量的中位数、P95 和最大值，以及保护进入/退出附近的最大相邻
-命令变化
-\begin{equation}
-  J_q=\max_k
-  \left\|\boldsymbol q_c(k)-\boldsymbol q_c(k-1)\right\|_\infty.
-  \label{eq:ch6_collision_command_jump}
-\end{equation}
-安全有效帧应满足 $d_{\mathrm{safe}}\ge25\,\mathrm{mm}$，允许的数值容差为 0.1 mm。
-标准侧举等本来安全的动作还应检查过滤器是否保持透明。
-
-\section{G1 真机分阶段实验}
-\label{sec:ch6_real_robot_experiment}
-
-\subsection{进入正式真机实验的前置条件}
-\label{subsec:ch6_real_robot_prerequisites}
-
-只有当次标定具有真机资格、dry-run 方向正确、记录轨迹已通过离线关节限位和碰撞检查、
-G1 LowState 与 FSM 500 状态正常、Arm SDK 释放已验证、桥接器只读检查通过且现场吊架与急停准备完成时，
-才进入实时人体跟随。视觉准确性实验不要求机器人运动，应在真机实验之前独立完成。
-
-\subsection{分阶段动作矩阵}
-\label{subsec:ch6_real_robot_matrix}
-
-真机试验按表~\ref{tab:ch6_real_robot_stages} 逐级推进。任一阶段未通过时停止，不进入下一
-阶段。
-\begin{table}[htbp]
-  \centering
-  \caption{G1 真机的分阶段实验矩阵}
-  \label{tab:ch6_real_robot_stages}
-  \begin{tabularx}{\linewidth}{@{}lXXX@{}}
-    \toprule
-    阶段 & 动作 & 速度/范围 & 目的 \\
-    \midrule
-    R0 & LowState 与 bridge dry-run & 不发布命令 & 检查网络、索引和起始差值 \\
-    R1 & 固定单关节 $5^\circ$ 动作 & 低权重、慢速 & 验证方向、接管和释放 \\
-    R2 & 五关节分别递增的小范围动作 & $3$--$5^\circ/\mathrm s$ & 确认每轴跟踪和负载差异 \\
-    R3 & wrist $\pm15^\circ$，随后 $\pm25^\circ$
-       & $5^\circ/\mathrm s$，肘弯 $60^\circ$--$90^\circ$ & 评价旋前/旋后跟踪 \\
-    R4 & 五关节组合动作
-       & pitch/roll/elbow $60^\circ$ 包络；yaw $25^\circ$；wrist $30^\circ$；
-         $5^\circ/\mathrm s$ & 扩大安全工作区 \\
-    R5 & 重复 R4 & 相同包络；$8^\circ/\mathrm s$ & 评价速度增加后的跟踪 \\
-    R6 & 三个安全目标区域任务 & 使用已验证包络 & 任务级可行性 \\
-    \bottomrule
-  \end{tabularx}
-\end{table}
-
-每个正式条件至少重复 3 次，并使用冻结的动作提示。动作包含回中、屈肘、前举、侧举、前举
-加屈肘、侧举加屈肘和弯肘转掌。若试次结束前没有返回起始姿态，应标记为动作脚本不完整，
-不能把未覆盖的回中过程视为通过。
-
-\subsection{真机关节跟踪指标}
-\label{subsec:ch6_real_tracking_metrics}
-
-分析使用安全桥实际发送的 $q_{d,i}$，而不是可能被包络裁剪的 source 或 applied 目标。
-编码器角为 $q_{\mathrm{act},i}$，误差为
-\begin{equation}
-  e_i(k)=
-  \operatorname{wrap}_{[-\pi,\pi)}
-  \left(q_{d,i}(k)-q_{\mathrm{act},i}(k)\right).
-  \label{eq:ch6_real_joint_error}
-\end{equation}
-对每个关节和每个试次计算
-\begin{align}
-  \operatorname{RMSE}_i
-  &=\sqrt{\frac{1}{N}\sum_{k=1}^{N}e_i(k)^2},
-  \label{eq:ch6_real_joint_rmse}\\
-  e_{i,95}&=P_{95}(|e_i|),\qquad
-  e_{i,\max}=\max_k |e_i(k)|.
-  \label{eq:ch6_real_joint_tail_errors}
-\end{align}
-动态滞后可通过命令速度和实际速度的互相关估计：
-\begin{equation}
-  \tau_i^\ast=
-  \arg\max_{\tau}
-  \operatorname{corr}\left(
-  \dot q_{d,i}(t),\dot q_{\mathrm{act},i}(t+\tau)\right).
-  \label{eq:ch6_tracking_delay}
-\end{equation}
-互相关只在具有足够动态幅值的动作段计算，并报告搜索范围和采样处理方法。
-
-\subsection{真机安全与平衡指标}
-\label{subsec:ch6_real_safety_metrics}
-
-每轮另外报告 IMU roll/pitch 的静止基线、RMS 和峰值，非活动关节及身体最大速度，UDP
-目标年龄的 median、P95 和最大值，超过 250 ms 的帧比例和最长空档，LAG-GUARD、包络
-裁剪、硬停止和超时释放次数，控制权重是否回零，以及是否发生踏步、脚滑、跌倒或实体急停。
-若目标流超时导致安全停止，该试次属于有效的安全事件记录，但不属于完成的跟踪试次。结果
-章应同时报告完成率和失败原因，不能简单删除中止试次。
-
-\section{实时性评价}
-\label{sec:ch6_realtime_evaluation}
-
-设连续有效输出的时间戳为 $t_k$，相邻更新间隔为
-\begin{equation}
-  \Delta t_k=t_k-t_{k-1}.
-  \label{eq:ch6_update_interval}
-\end{equation}
-有效输出频率定义为
-\begin{equation}
-  f_{\mathrm{median}}=
-  \frac{1}{\operatorname{median}(\Delta t_k)}.
-  \label{eq:ch6_median_update_rate}
-\end{equation}
-除中位频率外，还报告 $\Delta t_k$ 的中位数、P95、P99 和最大值。对给定时间门槛
-$\delta$，长间隔比例定义为
-\begin{equation}
-  r_{\Delta t>\delta}=
-  \frac{1}{N-1}\sum_{k=2}^{N}
-  \mathbb{I}[\Delta t_k>\delta].
-  \label{eq:ch6_long_interval_ratio}
-\end{equation}
-本文分别取 $\delta=40\,\mathrm{ms}$、$100\,\mathrm{ms}$ 和 $250\,\mathrm{ms}$，用于区分
-普通时序抖动和可能影响闭环控制的中断。如果设备提供可靠的硬件帧序号，则另外按序号计算
-丢帧率；否则只报告有效更新率和时间空档，不把由时间间隔推断的数值称为精确硬件丢包率。
-
-UDP 发送时间与宿主机接收时间只反映 Docker 到安全桥的本机传输。EM 原始采集、滤波、
-安全桥和机器人动力学共同构成的端到端延迟，应通过同步视觉事件或目标与编码器的动态响应
-另行估计，二者不能合并为一个延迟指标。
-
-\section{数据质量、排除规则与缺失数据}
-\label{sec:ch6_exclusion_missing_data}
-
-\subsection{整次安装或试次重做条件}
-\label{subsec:ch6_whole_trial_exclusion}
-
-出现以下任一情况时，相关安装或完整试次被判为无效并重新采集：相机外参完成后手机或支架
-发生移动；录像期间手机自动切换镜头、分辨率或明显改变数字变焦；EM 接收器、发射器或视觉
-标记相对身体发生明显位移；标定未保存、标定质量门槛失败或错误复用了旧安装参数；两段视频
-无法通过开始和结束事件对齐；retargeting NPZ 或真机 CSV 未完整保存；EM 持续输出无效
-四元数、出现长时间中断或动作顺序无法辨认。
-
-\subsection{局部帧和动作段排除}
-\label{subsec:ch6_local_frame_exclusion}
-
-视觉标记短暂遮挡、单帧严重运动模糊或重投影误差超过预设门槛、LED 瞬间过曝但其他同步
-事件仍有效，以及不属于预定义保持段的动作过渡，只排除相应局部帧或动作段。直臂姿态中的
-yaw/wrist 不作为轴向角准确性统计对象。
-
-所有排除由预先定义的自动规则或不依赖方法输出的动作时间表决定。结果中同时报告双标记
-共同可见率、单相机可见率、排除帧比例和最长连续缺失时间，不允许在观察误差结果后手工
-删除表现较差的帧。
-
-\section{统计方法}
-\label{sec:ch6_statistical_methods}
-
-\subsection{描述统计与统计单位}
-\label{subsec:ch6_descriptive_statistics}
-
-对每个保持段或动作试次计算 RMSE、中位数、P95 和最大值。每次安装内部先汇总重复试次，
-再以安装级指标作为跨安装统计样本，避免把同一次安装中高度相关的数千个视频帧误当成独立
-样本。近似对称分布使用均值和标准差表示，明显偏态或包含少量大误差的分布使用中位数和
-四分位距表示。跨 10 次安装同时展示安装级散点或箱线图，不只报告一个总体平均数。
-
-\subsection{配对比较}
-\label{subsec:ch6_paired_comparison}
-
-模型消融使用同一安装、同一原始轨迹和同一组视觉帧，因而采用安装内配对差
-\begin{equation}
-  \Delta m_s=m_{s,A}-m_{s,B},
-  \label{eq:ch6_paired_metric_difference}
-\end{equation}
-其中 $s$ 为安装编号，$m$ 可表示方向 RMSE、肘角 RMSE 或无效帧比例。主要报告配对差的
-中位数、四分位距，以及按安装重采样得到的 95\% bootstrap 置信区间。若需要进行显著性
-检验，小样本优先使用双侧 Wilcoxon 配对符号秩检验；涉及多项比较时说明校正方法。统计
-显著性不等同于工程重要性，因此同时报告绝对误差差值和相对变化。
-
-\subsection{成功率与安全事件}
-\label{subsec:ch6_success_safety_events}
-
-对标定合格、动作完成和真机安全释放等二元结果，成功率定义为
-\begin{equation}
-  r_{\mathrm{success}}=
-  \frac{N_{\mathrm{success}}}{N_{\mathrm{attempted}}}.
-  \label{eq:ch6_success_rate}
-\end{equation}
-报告时明确分母是否包含通信超时、操作者动作错误和设备故障。失败试次按预设类别计数，
-后续重新运行成功不能覆盖第一次失败记录。
-
-\section{预设工程验收线}
-\label{sec:ch6_acceptance_thresholds}
-
-表~\ref{tab:ch6_acceptance_thresholds} 给出正式采集前冻结的工程目标。这些阈值用于统一
-通过/失败判定，不是电磁跟踪、人体运动学或人形机器人领域的通用标准，也不得在查看正式
-结果后调整。
-\begin{table}[htbp]
-  \centering
-  \caption{正式实验的预设工程目标}
-  \label{tab:ch6_acceptance_thresholds}
-  \begin{tabularx}{\linewidth}{@{}XX@{}}
-    \toprule
-    项目 & 预设目标 \\
-    \midrule
-    静止 pitch/roll/elbow 标准差 & 小于 $2^\circ$ \\
-    静止 yaw/wrist 标准差 & 小于 $3^\circ$ \\
-    同一姿势三次肩部终点差 & 小于 $5^\circ$ \\
-    同一姿势三次肘部终点差 & 小于 $8^\circ$ \\
-    有独立视觉参考时的肢段方向 RMSE & 目标小于 $10^\circ$，同时报告 P95 \\
-    有效输出频率 & $45$--$55\,\mathrm{Hz}$ \\
-    最长有效输出中断 & 小于 $250\,\mathrm{ms}$ \\
-    慢速真机左臂跟踪 RMSE & 目标小于 $3^\circ$ \\
-    慢速真机最大跟踪误差 & $5^\circ$ 为硬停止阈值，同时报告实际最大值 \\
-    碰撞层安全间隙 & 所有有效帧不小于 $25\,\mathrm{mm}$ \\
-    碰撞或 URDF 限位违规 & 0 \\
-    站立试验基座 roll/pitch & 建议峰值小于 $3^\circ$，并相对静止基线报告 \\
-    正常试验中的踏步、跌倒和实体急停 & 0 \\
-    \bottomrule
-  \end{tabularx}
-\end{table}
-
-未达到某项目标并不意味着删除该组数据，而是形成需要在结果章讨论的发现。例如，若方向
-RMSE 超过 $10^\circ$ 但重复性较好，应进一步区分稳定固定偏差和随机不稳定；若真机关节
-跟踪误差较小而人体视觉误差较大，则主要瓶颈位于人体姿态估计而非机器人执行。
-
-\section{结果呈现规划}
-\label{sec:ch6_result_presentation_plan}
-
-第7章计划至少给出以下结果：10 次重新佩戴的标定质量与合格率；各动作的大臂方向、前臂
-方向和肘角误差；视觉参考自身的双相机一致性与标记可见率；姿态法、球面位置法和仿射位置
-法的配对消融；碰撞保护开启/关闭时的原始间隙、安全间隙与 roll 修正量；G1 五关节命令
-和编码器角；以及真机关节误差、UDP 目标年龄、LowState 状态和安全事件汇总。
-
-图中应同时显示原始安装级数据点和统计摘要。代表性时序按照预设规则选择，例如选取主要
-误差指标最接近全部试次中位数的完整试次，而不是人工挑选最平滑或最美观的一次。
+研究仍局限于单名操作者、左臂、低至中等速度和实验室环境。视觉固定参数与留出样本来自同一
+次记录，因此只能声称跨模态留出一致性；大臂位置模型和肘角修正尚无同轨迹严格开/关消融。
+此外，roll 在负载增大时误差相对较高，但重力前馈没有严格的同轨迹开/关对照，不能量化其
+独立净收益。
+
+尚未完成的核心实验是任务级验证。建议设置固定柔性目标区，要求机器人左手完成“到达--保持
+2 s--返回”，重复约 10 次，并报告成功率、完成时间、安全停止和失败原因。该实验需要 G1、
+EM 和电脑，不要求双手机；在完成前，论文不宣称系统已经完成具体应用任务。
 
 \section{本章小结}
 \label{sec:ch6_summary}
 
-本章建立了覆盖传感器、人体估计、安全重定向和真机执行的分层评价方法。人体估计
-精度使用两台固定手机和刚性视觉标记作为独立参考，并通过内参、外参、标记--肢段对齐及
-起止同步事件量化视觉系统自身的不确定度。正式方案以安装而非视频帧作为主要统计单位，
-计划完成至少 10 次独立重新佩戴，并在每次安装中执行固定的静态和动态动作。
-
-针对方法中的关键设计，本章规定了大臂姿态法、球面位置法和仿射位置法的同轨迹消融，
-以及肘角修正前后的独立比较。碰撞保护采用同一记录轨迹的开启/关闭离线回放，避免在真机
-上执行危险对照。G1 真机采用由只读检查、固定小动作、单轴、组合动作到任务演示的渐进
-流程，并分别评价命令--编码器误差、机身姿态、目标流连续性和安全释放。
-
-下一章将按照本章冻结的分段、指标和排除规则报告实际结果。预实验与正式数据、标定一致性
-与独立精度、人体估计误差与机器人执行误差将在结果分析中保持分离。
-
-% ---------------------------------------------------------------------------
-% 合并到正式论文前的待办项（仅供作者，不进入最终正文）
-% 1. 完成双手机内参、外参、ArUco 姿态融合和时间对齐脚本，并用预实验验证。
-% 2. 确定最终参与者数量，补充伦理审批或知情同意说明。
-% 3. 冻结动作音频、动作时间表、实验参数和 Git 版本。
-% 4. 在正式实验前冻结视觉重投影误差和插值最大间隔的数值门槛。
-% 5. 决定是否保留单接收器基线；若无法公平比较，则从主要实验中移除。
-% 6. 为碰撞保护的同轨迹离线回放编写可重复执行的分析脚本。
-% 7. 为每项指标编写自动分析脚本，禁止从终端打印值手工抄录。
-% 8. 正式采集后只把真实完成的试次、样本量和参数写入最终论文。
-% 9. 按学校模板统一图、表、公式和实验编号。
+本章将实验方法和结果按四个数据批次合并报告。十次重复标定均可发布；视觉留出验证表明肘角
+一致性优于绝对肢段方向；碰撞保护在 8460 帧中把保护后最小间隙保持为 25 mm；R0/R1/R2
+九次正式真机试验均满足跟踪误差和裁剪率要求。现有证据已覆盖重复标定、人体姿态一致性、
+几何安全和机器人执行，剩余工作集中在一个具有明确成功判据的任务级重复实验。

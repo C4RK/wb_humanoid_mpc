@@ -1,0 +1,56 @@
+% 图：大臂仿射位置--方向模型的几何解释（二维示意，TikZ）。
+\begin{tikzpicture}[
+  font=\small,
+  >={Stealth[length=2mm]},
+  pt/.style={circle, fill=black, inner sep=1.2pt},
+  meas/.style={circle, fill=red!70!black, inner sep=1.4pt},
+  model/.style={cross out, draw=black, thick, minimum size=5pt, inner sep=0pt},
+  lbl/.style={font=\footnotesize},
+]
+  % ---- 左：{B} 中的单位方向集合
+  \draw[thick, blue!55!black] (0,0) circle (1.2);
+  \node[pt, label={[lbl]below:$O$}] (O) at (0,0) {};
+  \draw[->, thick] (O) -- (-40:1.2) node[pt] (us) {};
+  \node[lbl, anchor=north west] at (-40:1.2) {${}^{B}\boldsymbol u_i^{*}$};
+  \draw[->, thick, green!45!black] (O) -- (70:1.2) node[pt, fill=green!45!black] {};
+  \node[lbl, text=green!40!black, anchor=south] at (70:1.25) {${}^{B}\hat{\boldsymbol u}$};
+  \node[lbl, align=center, text=blue!50!black] at (0,-1.75) {单位方向集合\\（$\{B\}$，$\lVert\boldsymbol u\rVert=1$）};
+
+  % ---- 中：映射
+  \draw[->, thick] (1.9,0.35) -- node[above, lbl] {$\boldsymbol c+\boldsymbol M(\cdot)$} (4.1,0.35);
+  \draw[<-, thick, green!45!black] (1.9,-0.35) -- node[below, lbl, align=center]
+       {$\boldsymbol M^{-1}(\cdot-\boldsymbol c)$\\再归一化} (4.1,-0.35);
+
+  % ---- 右：{T} 中的椭球轨迹
+  \begin{scope}[shift={(6.6,0)}, rotate=25]
+    \draw[thick, blue!55!black] (0,0) ellipse (2.0 and 1.2);
+    \draw[densely dashed, black!50] (-2.0,0) -- (2.0,0);
+    \draw[densely dashed, black!50] (0,-1.2) -- (0,1.2);
+    \node[lbl, black!60] at (1.15,0.18) {$\sigma_1$};
+    \node[lbl, black!60] at (0.18,-0.75) {$\sigma_2$};
+    \node[pt, label={[lbl]below left:$\boldsymbol c$}] (C) at (0,0) {};
+    % 参考样本：模型点与实测点
+    \node[model] (Mi) at (1.532,-0.771) {};
+    \node[meas] (Pi) at (1.80,-1.16) {};
+    \draw[red!70!black, thick] (Mi) -- (Pi);
+    % 在线：实测点、射线与重投影点
+    \coordinate (Ph) at (0.684,1.128);
+    \coordinate (Pu) at (0.889,1.466);
+    \draw[green!45!black, thin] (C) -- (Pu);
+    \node[pt, fill=green!45!black] at (Ph) {};
+    \node[meas] at (Pu) {};
+    \draw[green!35!black, very thick] (Ph) -- (Pu);
+  \end{scope}
+  % 标注（在旋转坐标系外放置，避免文字旋转）
+  \node[lbl, anchor=west] at ($(6.6,0)+(25:1.532)+(115:-0.771)+(0.15,0.12)$)
+       {$\boldsymbol c+\boldsymbol M\,{}^{B}\boldsymbol u_i^{*}$};
+  \node[lbl, anchor=north west, text=red!60!black] at ($(6.6,0)+(25:1.80)+(115:-1.16)+(0.05,0)$)
+       {${}^{T}\boldsymbol p_{U,i}$，残差 $\boldsymbol\varepsilon_i$};
+  \node[lbl, anchor=south, text=green!35!black] at ($(6.6,0)+(25:0.889)+(115:1.466)+(0,0.08)$)
+       {${}^{T}\boldsymbol p_U$（在线实测）};
+  \node[lbl, anchor=east, text=green!35!black] at ($(6.6,0)+(25:0.684)+(115:1.128)+(-0.12,-0.05)$)
+       {$\hat{\boldsymbol p}_U$};
+  \node[lbl, anchor=west, text=green!35!black] at ($(6.6,0)+(25:0.80)+(115:1.30)+(0.2,-0.05)$)
+       {$e_M$};
+  \node[lbl, align=center, text=blue!50!black] at (6.6,-1.95) {本次安装的椭球轨迹（$\{T\}$）};
+\end{tikzpicture}

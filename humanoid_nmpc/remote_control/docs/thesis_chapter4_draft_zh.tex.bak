@@ -1,0 +1,1509 @@
+% 第4章 LaTeX 章节片段。
+% 建议主文档使用 XeLaTeX 或 LuaLaTeX 编译中文，并加载：
+% \usepackage{amsmath,amssymb,booktabs,tabularx,enumitem,hyperref}
+% 本文件不含 \documentclass、\begin{document} 或参考文献配置，
+% 请在主文档中使用 \input{thesis_chapter4_draft_zh.tex}。
+
+\chapter{自适应标定与人体手臂姿态估计}
+\label{chap:adaptive_calibration_arm_estimation}
+
+\section{安装标定与姿态估计相关研究}
+\label{sec:ch4_related_calibration}
+
+人体上肢运动测量的目标，是获得大臂、前臂等肢段在空间中的方向及相应关节变量。本文采用
+佩戴在肢段表面的电磁接收器完成这一测量，但设备直接给出的只是接收器相对电磁发射器的位姿，
+并不是人体肢段坐标系或关节角。两者之间的传感器--肢段关系会随佩戴位置和朝向改变，是
+可穿戴上肢测量中的核心
+误差来源。国际生物力学学会（ISB）给出了肩、肘、腕和手部坐标系及关节运动报告的推荐
+定义，为不同测量系统之间统一轴向和角度语义提供了基础~\cite{wu2005isb}。Picerno 等通过
+解剖标志点建立上肢惯性传感器与肢段坐标系之间的关系，并使用光学
+系统验证肩、肘运动学~\cite{picerno2019upper}。Seel 等利用运动学约束从功能动作中识别关节轴，
+说明不必要求传感器外壳与解剖轴精确平行~\cite{seel2014imu}。Zabat 等进一步表明，相比单一
+静态姿势，多姿态信息可以减小安装偏差和软组织运动引起的角度误差~\cite{zabat2019multiple}。
+近期研究还指出，待测系统与参考系统若采用不同的传感器--肢段定义，会形成明显的系统性关节角
+偏差~\cite{adjel2025influence}。
+
+现有标定方法大体可分为静态、功能性和多姿态方法。静态方法操作简单，但对参考姿势执行误差
+敏感；功能性方法通过重复运动拟合关节轴，降低了对安装朝向的要求，但依赖充分且近似单轴的
+动作激励；多姿态方法利用若干互补方向联合估计安装关系，并可通过各姿态残差发现错误动作或
+绑带移动。对肩部三自由度、肘部屈伸和前臂轴向旋转同时估计时，单一姿态不能提供足够约束，
+尤其在大臂与前臂接近共线时，肘角和轴向旋转的可观测性会降低。
+
+Cutti 等使用惯性与磁传感器进行肩、肘动态测量的研究也表明，统一的肢段定义、安装标定和
+磁环境检查是获得可解释上肢角度的共同前提~\cite{cutti2008ambulatory}。
+
+电磁设备还存在设备场标定与人体安装标定两个不同层次。前者由设备生产者或专用校准系统利用
+已知空间位姿建立电磁场观测与接收器位姿之间的映射，并补偿工作空间中的位置相关误差；
+它属于设备自身测量链的校准，而不是本文每次佩戴时执行的步骤。相关综述与标准化评估研究
+指出，金属畸变、工作距离和空间位置会共同影响电磁跟踪误差
+~\cite{kindratenko2000survey,frantz2003accuracy,hummel2006evaluation,franz2014electromagnetic,
+maclachlan2025calibration}。人体安装标定则在设备已经能够输出接收器位姿的前提下，估计
+接收器与人体肢段之间的关系。本文不修改设备固件或设备内部的电磁场校准参数，而是针对
+每次佩戴执行多姿态安装标定，并把姿态残差、位置模型残差和重复性作为进入姿态估计前的
+质量门控。
+
+\section{问题描述与总体思路}
+\label{sec:ch4_problem_overview}
+
+本研究使用一套电磁位姿跟踪系统获取操作者左臂运动。电磁发射器固定于操作者躯干，两个
+接收器分别固定于左大臂和左前臂。系统以发射器坐标系为共同参考，以约 $50\,\mathrm{Hz}$
+的频率输出两个接收器的三维位置和姿态。与基于人体外观的视觉方法相比，电磁测量不依赖
+纹理和光照，也不会因人体遮住标记而直接失去观测。接收器每次佩戴时相对肢段的朝向不同，
+绑带和软组织也会使接收器运动偏离理想刚体运动。因此，本章先用一组参考动作重新确定本次
+佩戴下的接收器--肢段关系，再把后续同步位姿转换为人体大臂方向、前臂方向和关节变量。
+
+本章所研究的问题可表述为：给定大臂接收器和前臂接收器在电磁发射器坐标系中的同步位姿，
+估计人体左臂的五个运动量
+\begin{equation}
+  \boldsymbol q_h =
+  \begin{bmatrix}
+    q_p & q_r & q_y & q_e & q_w
+  \end{bmatrix}^{\mathrm T},
+  \label{eq:ch4_human_arm_state}
+\end{equation}
+其中，$q_p$、$q_r$ 和 $q_y$ 分别表示肩部前举/后摆、外展/内收和轴向旋转，$q_e$
+表示肘部由约 $90^\circ$ 屈曲姿态向伸直方向的变化量，$q_w$ 表示前臂旋前/旋后。
+上述变量沿用 Unitree G1 左臂的关节语义，但其数值首先描述人体动作，随后才在重定向和
+安全层中被限制为机器人可执行目标。
+
+式~\eqref{eq:ch4_human_arm_state} 由五个标量按固定次序组成列向量，并不涉及额外的矩阵
+运算。其维数来自所选模型：肩部保留三个旋转量，肘部保留一个伸展量，前臂保留一个轴向
+旋转量，因此 $\boldsymbol q_h\in\mathbb R^5$。固定排列顺序的目的，是使后续标定、日志和
+机器人映射对每个分量具有唯一解释。
+
+需要强调的是，式~\eqref{eq:ch4_human_arm_state} 中的五个量是本研究所选运动学模型的
+广义坐标，而不是由传感器直接测得的五个解剖学关节角。人体肩胛骨、锁骨、腕部屈伸以及
+关节中心的平移均未被单独建模。本文的目标是构造一组与 G1 左臂关节语义一致、能够由当前
+两接收器配置稳定估计的低维运动描述，而不是恢复完整的人体上肢骨骼模型。
+
+为适应重复佩戴造成的安装差异，系统在每次重新佩戴后采集参考动作，并重新确定发射器坐标系
+到人体标准坐标系的对齐关系、接收器局部肢段轴、大臂位置--方向映射、前臂旋转轴和零位，
+以及肘角的增益与偏置。这些参数在一轮标定完成后保持不变，随后用于逐帧姿态估计。任一
+接收器或发射器被拆卸、重新绑扎或在支架中移动后，传感器--肢段关系已经改变，原参数不再
+有效，必须重新标定。参数在一次运行中保持固定，也可避免把操作者的真实动作误吸收到标定
+模型中。
+
+\subsection{坐标系与符号}
+\label{subsec:ch4_frames_notation}
+
+本章使用表~\ref{tab:ch4_coordinate_frames} 所列坐标系。
+\begin{table}[htbp]
+  \centering
+  \caption{人体手臂估计使用的坐标系}
+  \label{tab:ch4_coordinate_frames}
+  \begin{tabularx}{\linewidth}{@{}llX@{}}
+    \toprule
+    符号 & 英文含义 & 物理含义 \\
+    \midrule
+    $\{T\}$ & Transmitter & 电磁发射器坐标系 \\
+    $\{B\}$ & Body & 人体标准坐标系，与机器人约定一致：$+x$ 向前、$+y$ 向左、$+z$ 向上 \\
+    $\{U\}$ & Upper arm & 大臂接收器局部坐标系 \\
+    $\{F\}$ & Forearm & 前臂接收器局部坐标系 \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+记 ${}^{T}\boldsymbol p_U$ 和 ${}^{T}\boldsymbol p_F$ 为两个接收器在 $\{T\}$ 中的位置，
+${}^{T}\boldsymbol R_U$ 和 ${}^{T}\boldsymbol R_F$ 为将接收器局部向量旋转到 $\{T\}$ 的
+旋转矩阵。上标表示量所在的表达坐标系，下标表示被描述的对象；例如
+${}^{T}\boldsymbol p_U$ 表示“大臂接收器的位置，用发射器坐标系表达”。
+${}^{B}\boldsymbol u$ 和 ${}^{B}\boldsymbol f$ 分别表示人体大臂和前臂在
+$\{B\}$ 中的单位方向。本文所称“肢段”是由相邻关节界定、在当前模型中近似视为刚体的
+身体部分：大臂肢段连接肩与肘，前臂肢段连接肘与腕。所谓单位方向，是指只保留肢段的朝向
+而忽略其长度，即
+\begin{equation}
+  \lVert{}^{B}\boldsymbol u\rVert_2=1,
+  \qquad
+  \lVert{}^{B}\boldsymbol f\rVert_2=1.
+  \label{eq:ch4_unit_segment_directions}
+\end{equation}
+若肩、肘和腕位置分别记为 ${}^{B}\boldsymbol p_S$、${}^{B}\boldsymbol p_E$ 和
+${}^{B}\boldsymbol p_W$，则未归一化的肢段向量为
+$\boldsymbol u_0={}^B\boldsymbol p_E-{}^B\boldsymbol p_S$、
+$\boldsymbol f_0={}^B\boldsymbol p_W-{}^B\boldsymbol p_E$。分别除以自身长度可得
+${}^{B}\boldsymbol u=\boldsymbol u_0/\lVert\boldsymbol u_0\rVert_2$ 和
+${}^{B}\boldsymbol f=\boldsymbol f_0/\lVert\boldsymbol f_0\rVert_2$，所以两者的模长必为 1。
+本文并不直接测量上述三个关节点；这一展开只说明单位肢段方向的几何定义，实际方向由后文
+标定模型恢复。
+将单位向量平移到 $\{B\}$ 的数学原点后，其终点位于单位球面上。向量是自由向量，平移
+起点不会改变其方向；因此这里的单位球面只是统一表示所有三维方向的数学空间，并不要求
+人体肩关节位于 $\{B\}$ 原点，也不表示接收器在物理上沿半径为 1 的球面运动。
+
+为与 G1 关节模型保持一致，本研究将零位大臂方向和零位前臂方向定义为
+\begin{equation}
+  \boldsymbol a_{u,0}=\begin{bmatrix}0&0&-1\end{bmatrix}^{\mathrm T},
+  \qquad
+  \boldsymbol a_{f,0}=\begin{bmatrix}1&0&0\end{bmatrix}^{\mathrm T}.
+  \label{eq:ch4_zero_segment_axes}
+\end{equation}
+因此，零位对应“大臂自然下垂、肘部弯曲约 $90^\circ$、前臂水平向前”的姿态。
+式~\eqref{eq:ch4_zero_segment_axes} 直接由本文采用的 $+x$ 向前、$+y$ 向左、$+z$ 向上
+坐标约定得到：自然下垂的大臂指向 $-z$，故为 $[0,0,-1]^{\mathrm T}$；水平向前的前臂
+指向 $+x$，故为 $[1,0,0]^{\mathrm T}$。这种先规定模型坐标轴、再报告关节运动的方式遵循
+上肢运动学坐标定义的基本原则~\cite{wu2005isb}。这里的零位方向是运动学模型在所有广义
+坐标均为零时规定的参考方向，并非接收器局部
+坐标轴，也不等同于医学上的
+标准解剖姿势。当所有模型关节变量为零时，大臂和前臂方向分别等于
+$\boldsymbol a_{u,0}$ 和 $\boldsymbol a_{f,0}$；其他姿态均由关节旋转作用于这两个参考
+方向得到。图~\ref{fig:ch4_frames_zero_pose} 汇总了坐标轴、接收器和零位方向之间的关系。
+
+\begin{figure}[htbp]
+  \centering
+  \fbox{\parbox{0.90\linewidth}{\centering
+    示意图内容：人体左臂处于 DOWN 零位；标出 $\{B\}$ 的 $+x$ 前、$+y$ 左、$+z$ 上，
+    发射器坐标系 $\{T\}$，大臂与前臂接收器坐标系 $\{U\}$、$\{F\}$，以及
+    $\boldsymbol a_{u,0}=[0,0,-1]^{\mathrm T}$ 和
+    $\boldsymbol a_{f,0}=[1,0,0]^{\mathrm T}$。}}
+  \caption{双接收器安装、坐标系与运动学零位示意（待替换为正式绘图）}
+  \label{fig:ch4_frames_zero_pose}
+\end{figure}
+
+\subsection{五自由度运动学模型}
+\label{subsec:ch4_five_dof_model}
+
+本研究用肩部三个旋转、肘部一个旋转以及前臂一个轴向旋转描述左臂运动，即
+\begin{equation}
+  3\ \text{(shoulder)}+1\ \text{(elbow)}+1\ \text{(forearm twist)}
+  =5\ \text{DOF}.
+  \label{eq:ch4_five_dof_count}
+\end{equation}
+该式是独立广义坐标的计数：球形肩关节用三个顺序旋转表示，铰链式肘部在本模型中保留
+一个伸展自由度，前臂绕自身纵轴的旋前/旋后再增加一个自由度，故状态维数为 $3+1+1=5$。
+肩部三个变量 $q_p$（pitch，前举/后摆）、$q_r$（roll，外展/内收）和 $q_y$（yaw，绕
+大臂纵轴旋转）共同确定大臂的空间方向及肘平面朝向；$q_e$ 描述肘部由弯曲向伸直的变化，
+$q_w$ 描述前臂旋前/旋后。本模型没有包含 G1 腕部的 pitch 和 yaw，也没有单独描述肩胛带
+运动，因此应理解为面向动作重定向的五自由度表示，而非完整的人体上肢解剖模型。
+
+为使后续推导可复核，先给出本文使用的三个基本主动旋转矩阵：
+\begin{equation}
+\begin{split}
+\boldsymbol R_x(\alpha)&=
+\begin{bmatrix}1&0&0\\0&\cos\alpha&-\sin\alpha\\0&\sin\alpha&\cos\alpha\end{bmatrix},\\
+\boldsymbol R_y(\beta)&=
+\begin{bmatrix}\cos\beta&0&\sin\beta\\0&1&0\\-\sin\beta&0&\cos\beta\end{bmatrix},\\
+\boldsymbol R_z(\gamma)&=
+\begin{bmatrix}\cos\gamma&-\sin\gamma&0\\\sin\gamma&\cos\gamma&0\\0&0&1\end{bmatrix}.
+\end{split}
+\label{eq:ch4_elementary_rotations}
+\end{equation}
+以 $\boldsymbol R_y(\beta)$ 为例，绕 $y$ 轴旋转不改变向量的 $y$ 分量，而 $x$--$z$
+分量在该平面内按二维旋转变为
+$x'=x\cos\beta+z\sin\beta$、
+$z'=-x\sin\beta+z\cos\beta$；把三个输出分量对输入分量的系数按行排列，即得到上述
+$\boldsymbol R_y$。$\boldsymbol R_x$ 和 $\boldsymbol R_z$ 同理由各自垂直平面内的二维旋转
+得到。三个矩阵均满足 $\boldsymbol R_i^{\mathrm T}\boldsymbol R_i=\boldsymbol I$ 且
+$\det(\boldsymbol R_i)=1$。
+
+肩部和肘部的正向运动学采用
+\begin{align}
+  {}^{B}\boldsymbol R_S
+  &=\boldsymbol R_y(q_p)\boldsymbol R_x(q_r)\boldsymbol R_z(q_y),
+  \label{eq:ch4_shoulder_rotation}\\
+  {}^{B}\boldsymbol R_E
+  &={}^B\boldsymbol R_S\boldsymbol R_y(q_e),
+  \label{eq:ch4_forearm_rotation}
+\end{align}
+其中，${}^{B}\boldsymbol R_S$ 表示肩部旋转，${}^{B}\boldsymbol R_E$ 表示不包含腕部
+旋转的前臂坐标系。相应的肢段方向为
+\begin{equation}
+  {}^{B}\boldsymbol u={}^B\boldsymbol R_S\boldsymbol a_{u,0},
+  \qquad
+  {}^{B}\boldsymbol f={}^B\boldsymbol R_E\boldsymbol a_{f,0}.
+  \label{eq:ch4_segment_directions}
+\end{equation}
+
+在列向量和主动旋转约定下，矩阵乘积最右侧先作用。因此对任一零位向量
+$\boldsymbol v_0$，肩部变换的逐步过程为
+$\boldsymbol v_1=\boldsymbol R_z(q_y)\boldsymbol v_0$、
+$\boldsymbol v_2=\boldsymbol R_x(q_r)\boldsymbol v_1$、
+$\boldsymbol v_3=\boldsymbol R_y(q_p)\boldsymbol v_2$。合并三步即得
+$\boldsymbol v_3={}^B\boldsymbol R_S\boldsymbol v_0$，由此得到
+式~\eqref{eq:ch4_shoulder_rotation}。肘部旋转在肩部局部链的末端，所以前臂零位方向先由
+$\boldsymbol R_y(q_e)$ 转动，再整体随肩部转动，得到
+${}^B\boldsymbol R_E={}^B\boldsymbol R_S\boldsymbol R_y(q_e)$。最后，把零位大臂轴和前臂轴
+分别代入对应旋转矩阵，便得到式~\eqref{eq:ch4_segment_directions}；旋转矩阵保持长度，
+因此所得方向仍为单位向量。
+
+式~\eqref{eq:ch4_shoulder_rotation} 的乘法顺序是模型定义的一部分，不能任意交换。本文采用
+列向量和主动旋转约定，因此右侧旋转先作用：按矩阵作用顺序，零位肢段依次接受
+$\boldsymbol R_z(q_y)$、$\boldsymbol R_x(q_r)$ 和 $\boldsymbol R_y(q_p)$。各轴均以本章统一的
+矩阵约定解释，而不是在推导中临时更换为另一套欧拉角约定。矩阵乘法不满足交换律，改变顺序会改变同一组
+角度对应的空间姿态。本顺序与工程中 G1 左肩三个关节的语义保持一致，而不是声称它是唯一的
+人体解剖角定义；解剖学结果的轴序应另按 ISB 推荐报告~\cite{wu2005isb}。
+
+该模型的优点是人体估计量与 G1 五个左臂关节具有一致的语义，避免了先恢复完整人体骨架
+再进行第二次逆运动学求解。模型的限制是：仅由两个肢段方向不能在所有姿态下唯一分离肩部
+轴向旋转与前臂旋转。
+
+\subsection{测量信息与五自由度状态的对应关系}
+\label{subsec:ch4_measurement_dof_correspondence}
+
+为了说明两个接收器为何能够支持五个运动量的估计，需要区分“数据分量个数”和“独立
+自由度个数”。一个三维单位方向属于单位球面
+\begin{equation}
+  S^2=\left\{\boldsymbol v\in\mathbb R^3\mid
+  \boldsymbol v^{\mathrm T}\boldsymbol v=1\right\}.
+  \label{eq:ch4_unit_sphere_definition}
+\end{equation}
+令 $\boldsymbol v=[v_x,v_y,v_z]^{\mathrm T}$。上式等价于一个标量约束
+$v_x^2+v_y^2+v_z^2=1$，所以三个坐标中只有两个可以独立选择，第三个由单位长度约束确定。
+这就是 $S^2$ 为二维流形、单位方向只含两个独立自由度的原因。
+虽然 $\boldsymbol v$ 具有三个坐标分量，但单位长度约束消除了一个独立变量，因此一个方向
+只有两个自由度。直观上，这两个自由度类似球面上的经度和纬度；它们能够确定肢段指向，
+却不能确定肢段绕自身纵轴旋转了多少。
+
+旋转矩阵属于特殊正交群
+\begin{equation}
+  SO(3)=\left\{\boldsymbol R\in\mathbb R^{3\times3}\mid
+  \boldsymbol R^{\mathrm T}\boldsymbol R=\boldsymbol I,
+  \det(\boldsymbol R)=1\right\}.
+  \label{eq:ch4_so3_definition}
+\end{equation}
+式~\eqref{eq:ch4_so3_definition} 中，$\boldsymbol R^{\mathrm T}\boldsymbol R=\boldsymbol I$
+要求三列两两正交且各自为单位向量。第一列的空间方向需要两个自由度；在第一列确定后，
+第二列只能在其法平面的单位圆上选择，尚需一个自由度；第三列由右手关系
+$\boldsymbol r_3=\boldsymbol r_1\times\boldsymbol r_2$ 唯一确定。因此旋转矩阵虽有九个元素，
+却只有三个独立自由度。$\det(\boldsymbol R)=1$ 进一步排除了镜像反射，只保留真实旋转。
+旋转矩阵虽然包含九个元素，但正交和单位长度约束使其只有三个独立自由度。也可以将其理解
+为“一个轴的空间方向”所需的两个自由度，加上“绕该轴旋转”所需的一个自由度。
+
+“安装标定”与“在线估计”是前后相接的两个阶段。安装标定只在重新佩戴后执行，利用已知
+参考姿势求出坐标对齐、局部肢段轴、位置模型和角度修正参数；在线估计则在每一个同步采样
+时刻使用这些固定参数，把未知动作转换为五自由度状态，不再重新拟合参数。完成安装标定后，
+在线估计实际使用两类几何信息：大臂单位方向
+${}^{B}\hat{\boldsymbol u}\in S^2$，以及经过安装对齐的前臂完整姿态
+${}^{B}\boldsymbol R_F\in SO(3)$。因此可用独立信息量为
+\begin{equation}
+  \underbrace{2}_{\text{upper-arm direction}}+
+  \underbrace{3}_{\text{forearm attitude}}=5.
+  \label{eq:ch4_measurement_dof_count}
+\end{equation}
+大臂接收器的位置经安装模型只恢复大臂轴的指向；一个单位方向受到单位长度约束，故只提供
+两个独立量，无法给出绕该轴的自转。前臂接收器则提供完整姿态矩阵，既包含前臂轴方向的
+两个独立量，又包含绕前臂轴的一个扭转量，因此提供三个独立量。二者相加得到
+式~\eqref{eq:ch4_measurement_dof_count} 的五个独立量。该计数是一般姿态下的局部信息量，
+并不意味着奇异姿态下仍可唯一分解所有关节角。
+前臂姿态的三个自由度还可以分解为前臂方向 ${}^{B}\hat{\boldsymbol f}$ 的两个自由度和
+绕前臂纵轴旋转的一个自由度。由此形成表~\ref{tab:ch4_measurement_to_joint} 所示的逐级
+求解关系。
+
+\begin{table}[htbp]
+  \centering
+  \caption{测量几何量与五自由度状态的对应关系}
+  \label{tab:ch4_measurement_to_joint}
+  \begin{tabularx}{\linewidth}{@{}lXX@{}}
+    \toprule
+    待估计量 & 主要几何依据 & 物理含义 \\
+    \midrule
+    $q_p,q_r$ & 大臂单位方向 ${}^{B}\hat{\boldsymbol u}$ & 大臂指向的两个自由度 \\
+    $q_e$ & ${}^{B}\hat{\boldsymbol u}$ 与 ${}^{B}\hat{\boldsymbol f}$ 的夹角
+      & 肘部由弯曲向伸直的变化量 \\
+    $q_y$ & 前臂方向在大臂法平面内的投影 & 肘平面绕大臂纵轴的朝向 \\
+    $q_w$ & 去除肩、肘和固定安装旋转后的前臂残余姿态
+      & 绕前臂纵轴的旋前/旋后 \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+上述自由度计数只说明一般姿态下信息量足够，并不保证所有姿态都存在唯一解。当大臂正侧举
+时，pitch 方向退化；当肘部完全伸直时，肩部轴向旋转与前臂旋转发生耦合。换言之，该测量
+映射在一般姿态下局部可辨识，但在特定几何构型下秩会下降。后文在相应关节变量的求解中
+直接给出退化条件和处理方法。
+
+\section{双接收器同步采集与数据预处理}
+\label{sec:ch4_synchronized_acquisition}
+
+\subsection{同步位姿对}
+\label{subsec:ch4_synchronized_pose_pairs}
+
+两个电磁接收器分别通过网络返回独立的数据流。如果直接使用两条消息各自最近的样本，
+快速运动时可能把不同时刻的大臂和前臂姿态组合在一起，从而产生虚假的肘角和肩部旋转。
+因此，采集节点只在以下条件同时满足时发布一对位姿：
+\begin{enumerate}[label=\arabic*)]
+  \item 两个接收器均处于连接状态且没有设备错误；
+  \item 两个接收器都产生了新的硬件帧；
+  \item 任一位姿的接收时间不超过 $100\,\mathrm{ms}$；
+  \item 两个接收器的到达时间差不超过 $30\,\mathrm{ms}$；
+  \item 两个原始四元数均通过有效性检查。
+\end{enumerate}
+
+通过检查后，系统给两个 \texttt{geometry\_msgs/PoseStamped} 消息赋予同一个 ROS 时间戳。
+该消息由三维位置、四元数姿态、参考坐标系标识和时间戳组成。两条消息分别发布至 ROS 话题
+\texttt{/em/upper\_arm\_pose} 和 \texttt{/em/forearm\_pose}。这样，后续标定和在线估计
+可按相同时间戳进行严格配对。所有涉及大臂与前臂相对关系的计算均只使用这样的同步数据对，
+避免把时间错位误认为真实关节运动。
+
+\subsection{四元数有效性与旋转矩阵}
+\label{subsec:ch4_quaternion_validation}
+
+设设备返回四元数为
+\begin{equation}
+  \boldsymbol q=\begin{bmatrix}q_0&q_1&q_2&q_3\end{bmatrix}^{\mathrm T}.
+  \label{eq:ch4_quaternion}
+\end{equation}
+其中 $q_0$ 对应设备数据中的 $w$ 分量，是标量部；
+$[q_1,q_2,q_3]^{\mathrm T}$ 对应 $[x,y,z]^{\mathrm T}$，是向量部。这样记号可避免把
+四元数的 $w$ 分量与本文的 wrist 关节变量 $q_w$ 混淆。若旋转角为 $\theta$、单位
+旋转轴为 $\boldsymbol n=[n_x,n_y,n_z]^{\mathrm T}$，则
+$q_0=\cos(\theta/2)$、
+$[q_1,q_2,q_3]^{\mathrm T}=\boldsymbol n\sin(\theta/2)$。因此
+$\lVert\boldsymbol q\rVert_2^2=\cos^2(\theta/2)+
+\lVert\boldsymbol n\rVert_2^2\sin^2(\theta/2)=1$，有效旋转四元数理论上应为单位四元数。
+系统首先检查其模长是否满足
+\begin{equation}
+  0.95\leq \lVert\boldsymbol q\rVert_2\leq1.05.
+  \label{eq:ch4_quaternion_norm_gate}
+\end{equation}
+
+式~\eqref{eq:ch4_quaternion_norm_gate} 在理论单位模长 1 的两侧各保留 5\% 数值容差。它是
+原始数据完整性门槛，不是姿态精度指标：落在区间内的四元数仍会除以自身模长后再使用；
+落在区间外则说明数据已明显偏离合法旋转表示，因而整对同步样本被丢弃。
+
+未通过检查的数据对被直接丢弃，而不是先强制归一化后继续使用。这是因为持续出现约
+0.707 等异常模长时，问题通常来自设备原始数据失效；单纯归一化会掩盖错误并把无效姿态
+传入控制链。有效四元数归一化后转换为旋转矩阵：
+\begin{equation}
+\boldsymbol R(\boldsymbol q)=
+\begin{bmatrix}
+1-2(q_2^2+q_3^2) & 2(q_1q_2-q_3q_0) & 2(q_1q_3+q_2q_0)\\
+2(q_1q_2+q_3q_0) & 1-2(q_1^2+q_3^2) & 2(q_2q_3-q_1q_0)\\
+2(q_1q_3-q_2q_0) & 2(q_2q_3+q_1q_0) & 1-2(q_1^2+q_2^2)
+\end{bmatrix}.
+\label{eq:ch4_quaternion_to_rotation}
+\end{equation}
+
+式~\eqref{eq:ch4_quaternion_to_rotation} 可由四元数对三维向量的共轭作用推导。把向量
+$\boldsymbol v$ 写成纯四元数 $[0,\boldsymbol v]$，旋转后有
+$[0,\boldsymbol v']=\boldsymbol q\otimes[0,\boldsymbol v]\otimes\boldsymbol q^{-1}$。
+令 $\boldsymbol r=[q_1,q_2,q_3]^{\mathrm T}$，展开四元数乘法得到
+\begin{equation}
+  \boldsymbol v'=
+  (q_0^2-\boldsymbol r^{\mathrm T}\boldsymbol r)\boldsymbol v
+  +2\boldsymbol r(\boldsymbol r^{\mathrm T}\boldsymbol v)
+  +2q_0(\boldsymbol r\times\boldsymbol v).
+  \label{eq:ch4_quaternion_vector_action}
+\end{equation}
+右侧三项分别对 $\boldsymbol v$ 线性，因此可写成
+$\boldsymbol v'=[(q_0^2-\boldsymbol r^{\mathrm T}\boldsymbol r)\boldsymbol I+
+2\boldsymbol r\boldsymbol r^{\mathrm T}+2q_0[\boldsymbol r]_{\times}]\boldsymbol v$。
+再利用单位约束 $q_0^2+\boldsymbol r^{\mathrm T}\boldsymbol r=1$ 并逐元素展开，即得到
+式~\eqref{eq:ch4_quaternion_to_rotation}。这里 $[\boldsymbol r]_{\times}$ 是满足
+$[\boldsymbol r]_{\times}\boldsymbol v=\boldsymbol r\times\boldsymbol v$ 的反对称矩阵。
+
+\section{安装级自适应标定}
+\label{sec:ch4_installation_calibration}
+
+\subsection{标定流程概览}
+\label{subsec:ch4_calibration_overview}
+
+完整标定由三个前置质量/动作检查和七个静态参考姿势组成，如图~\ref{fig:ch4_calibration_flow}
+所示。
+\begin{figure}[htbp]
+  \centering
+  \fbox{\parbox{0.88\linewidth}{\centering
+    图示占位：静态质量检查 $\rightarrow$ 接收器身份检查 $\rightarrow$
+    前臂旋转轴标定 $\rightarrow$ 七姿势采集 $\rightarrow$
+    参数拟合 $\rightarrow$ 质量门槛 $\rightarrow$ 保存或拒绝。}}
+  \caption{安装级自适应标定流程（待替换为正式绘图）}
+  \label{fig:ch4_calibration_flow}
+\end{figure}
+
+标定开始前，操作者保持自然站立，系统采集 $4\,\mathrm{s}$ 静态数据，用于计算位置和姿态
+噪声。随后，操作者在保持大臂基本不动的情况下反复屈伸肘部并转动前臂。若前臂接收器的
+姿态变化明显大于大臂接收器，才认为两个接收器的身份与安装位置正确。最后，操作者保持大臂
+竖直、肘部弯曲约 $90^\circ$，仅使前臂绕“肘到腕”的纵轴做旋前/旋后，用于辨识前臂接收器
+局部坐标系中的旋转轴。
+
+七个静态参考姿势及其理论角度见表~\ref{tab:ch4_reference_poses}。每个姿势离开后重新构建
+3 次，每次保持 $2\,\mathrm{s}$。这种“离开---重建---保持”的方式能够发现单次摆姿偶然
+正确但重复性不足的问题。
+
+\begin{table}[htbp]
+  \centering
+  \caption{安装级标定使用的静态参考姿势}
+  \label{tab:ch4_reference_poses}
+  \begin{tabularx}{\linewidth}{@{}XrrrrX@{}}
+    \toprule
+    参考姿势 & $q_p$ & $q_r$ & $q_y$ & $q_e$ & 主要作用 \\
+    \midrule
+    DOWN             & $0^\circ$   & $0^\circ$  & $0^\circ$ & $0^\circ$  & 定义系统零位 \\
+    FORWARD\_30      & $-30^\circ$ & $0^\circ$  & $0^\circ$ & $0^\circ$  & 约束大臂位置模型 \\
+    FORWARD\_60      & $-60^\circ$ & $0^\circ$  & $0^\circ$ & $0^\circ$  & 约束大臂位置模型 \\
+    FORWARD          & $-90^\circ$ & $0^\circ$  & $0^\circ$ & $0^\circ$  & 约束前举方向 \\
+    SIDEWAYS         & $0^\circ$   & $90^\circ$ & $0^\circ$ & $90^\circ$ & 约束侧举和伸肘方向 \\
+    STRAIGHT\_DOWN   & $0^\circ$   & $0^\circ$  & $0^\circ$ & $90^\circ$ & 约束伸肘姿态 \\
+    STRAIGHT\_FORWARD& $-90^\circ$ & $0^\circ$  & $0^\circ$ & $90^\circ$ & 约束主要工作空间 \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+图~\ref{fig:ch4_reference_pose_set} 给出七个参考姿势应呈现的肢段关系。FORWARD\_30 和
+FORWARD\_60 的作用是为前举路径增加两个中间方向，并不要求操作者达到绝对精确的角度。
+操作者应优先保证躯干不动、动作平面一致、肘部状态正确以及三次重复可重现，实际
+偏差将反映在参考残差和位置模型残差中。
+
+\begin{figure}[htbp]
+  \centering
+  \fbox{\parbox{0.92\linewidth}{\centering
+    示意图内容：依次绘制 DOWN、FORWARD\_30、FORWARD\_60、FORWARD、SIDEWAYS、
+    STRAIGHT\_DOWN 和 STRAIGHT\_FORWARD；用实线表示大臂、虚线表示前臂，并标注
+    “弯肘约 $90^\circ$”或“伸肘”以及前举/侧举方向。}}
+  \caption{七个安装标定参考姿势及其肢段约束（待替换为实拍图或正式绘图）}
+  \label{fig:ch4_reference_pose_set}
+\end{figure}
+
+大臂方向模型使用全部七类姿势：把表~\ref{tab:ch4_reference_poses} 中的理论关节角代入
+式~\eqref{eq:ch4_shoulder_rotation}--\eqref{eq:ch4_segment_directions}，可得到每一姿势的
+理论大臂单位方向；再把这些已知方向与对应的实测大臂接收器位置配对，通过后文的线性最小
+二乘拟合位置--方向映射。FORWARD\_30 和 FORWARD\_60 因而用于增加前举路径中的独立
+方向信息。前臂方向拟合则使用 DOWN、FORWARD、SIDEWAYS、STRAIGHT\_DOWN 和
+STRAIGHT\_FORWARD 五类姿势，使弯肘与伸肘、下垂与抬臂条件都参与约束。
+
+\subsection{静态质量和重复性评价}
+\label{subsec:ch4_static_quality_repeatability}
+
+对于一组静态位置样本 $\boldsymbol p_i$，位置均方根波动定义为
+\begin{equation}
+  e_{p,\mathrm{RMS}}=
+  \sqrt{\frac{1}{N}\sum_{i=1}^{N}
+  \lVert\boldsymbol p_i-\bar{\boldsymbol p}\rVert_2^2}.
+  \label{eq:ch4_static_position_rms}
+\end{equation}
+
+其中样本均值为 $\bar{\boldsymbol p}=N^{-1}\sum_{i=1}^{N}\boldsymbol p_i$，第 $i$ 个样本
+相对均值的偏差为 $\boldsymbol e_i=\boldsymbol p_i-\bar{\boldsymbol p}$。其平方欧氏长度
+$\boldsymbol e_i^{\mathrm T}\boldsymbol e_i$ 表示该样本的三维平方位置偏差；先对 $N$ 个
+平方偏差取平均，再开平方，便得到与位置相同量纲的式~\eqref{eq:ch4_static_position_rms}。
+
+姿态不能像普通欧氏向量那样逐元素平均后直接使用，因为逐元素平均得到的矩阵通常不再满足
+正交约束。首先计算普通矩阵均值并作奇异值分解：
+\begin{equation}
+  \boldsymbol S=\frac{1}{N}\sum_{i=1}^{N}\boldsymbol R_i
+  =\boldsymbol U\boldsymbol\Sigma\boldsymbol V^{\mathrm T},
+  \qquad
+  \bar{\boldsymbol R}=\boldsymbol U
+  \operatorname{diag}\!\left(1,1,
+  \det(\boldsymbol U\boldsymbol V^{\mathrm T})\right)
+  \boldsymbol V^{\mathrm T}.
+  \label{eq:ch4_rotation_mean_projection}
+\end{equation}
+第二个等式把 $\boldsymbol S$ 投影为离它最近的合法旋转：若
+$\det(\boldsymbol U\boldsymbol V^{\mathrm T})=1$，直接取
+$\bar{\boldsymbol R}=\boldsymbol U\boldsymbol V^{\mathrm T}$；若为 $-1$，翻转最后一个奇异
+方向以排除反射。该解最小化
+$\lVert\boldsymbol R-\boldsymbol S\rVert_F$ 且满足 $\boldsymbol R\in SO(3)$，所以称为最近
+旋转投影。具体地，展开平方范数有
+$\lVert\boldsymbol R-\boldsymbol S\rVert_F^2
+=\operatorname{tr}(\boldsymbol R^{\mathrm T}\boldsymbol R)
++\operatorname{tr}(\boldsymbol S^{\mathrm T}\boldsymbol S)
+-2\operatorname{tr}(\boldsymbol R^{\mathrm T}\boldsymbol S)$。前两项在
+$\boldsymbol R\in SO(3)$ 时为常量，故最小化距离等价于最大化最后的迹；把
+$\boldsymbol S=\boldsymbol U\boldsymbol\Sigma\boldsymbol V^{\mathrm T}$ 代入后，最大迹解正是
+式~\eqref{eq:ch4_rotation_mean_projection} 的带行列式修正形式
+~\cite{hartley2013rotation,markley2007averaging}。
+
+样本 $\boldsymbol R_i$ 到中心 $\bar{\boldsymbol R}$ 的相对旋转为
+$\boldsymbol\Delta_i=\bar{\boldsymbol R}^{\mathrm T}\boldsymbol R_i$。任意三维旋转满足
+$\operatorname{tr}(\boldsymbol\Delta_i)=1+2\cos\theta_i$，故最短旋转角和姿态 RMS 为
+\begin{equation}
+  \theta_i=\arccos\!\left[
+  \operatorname{clip}\!\left(
+  \frac{\operatorname{tr}(\bar{\boldsymbol R}^{\mathrm T}\boldsymbol R_i)-1}{2},-1,1
+  \right)\right],
+  \qquad
+  e_{R,\mathrm{RMS}}=\sqrt{\frac{1}{N}\sum_{i=1}^{N}\theta_i^2}.
+  \label{eq:ch4_rotation_geodesic_rms}
+\end{equation}
+$\theta_i$ 是从一个姿态沿 $SO(3)$ 上最短旋转路径到另一个姿态所需的角度，因此称为测地
+角。迹公式来自旋转矩阵的特征值 $1,e^{\mathrm j\theta_i},e^{-\mathrm j\theta_i}$ 之和。
+当任一接收器的位置 RMS 超过 $3\,\mathrm{mm}$，或姿态
+RMS 超过 $3^\circ$ 时，系统提示检查绑带、金属物体和跟踪距离。
+
+每个参考姿势的三次重复使用旋转 medoid（样本中心）作为代表。若三个重复姿态为
+$\{\boldsymbol R_1,\boldsymbol R_2,\boldsymbol R_3\}$，则代表样本索引为
+\begin{equation}
+  k^*=\arg\min_{k\in\{1,2,3\}}
+  \sum_{j=1}^{3}d_{SO(3)}(\boldsymbol R_k,\boldsymbol R_j),
+  \qquad \boldsymbol R_{\mathrm{med}}=\boldsymbol R_{k^*},
+  \label{eq:ch4_rotation_medoid}
+\end{equation}
+其中 $d_{SO(3)}$ 就是式~\eqref{eq:ch4_rotation_geodesic_rms} 中的测地角。式中分别把三次
+观测作为候选中心，计算其到另外两次观测的总角距离，选择总距离最小者。与直接平均相比，
+medoid 必然是一个真实采集样本，对单次离群姿态更稳健。这里的“任一重复”是指同一参考
+姿势的三次独立重建中的任意一次；若其中任何一次与代表样本之间的角距离超过 $15^\circ$，
+则只重新采集当前
+姿势，已经通过的姿势继续保留。该策略避免一次摆姿错误使整轮标定全部作废，同时保证每个
+参考姿势具有最低重复性。
+
+\subsection{前臂局部旋转轴辨识}
+\label{subsec:ch4_forearm_twist_axis}
+
+该步骤的已知量，是旋前/旋后动作期间连续测得的前臂接收器姿态
+$\{{}^{T}\boldsymbol R_{F,i}\}_{i=1}^{N}$；待求量有两个：接收器局部坐标系中的前臂旋转
+轴 $\boldsymbol a_t$，以及同一轴在发射器坐标系中的方向 $\boldsymbol d_t$。操作者保持肘和
+大臂基本不动，只让前臂绕“肘到腕”的纵轴旋转。理想情况下，接收器虽随前臂转动，但这条
+纵轴在空间中的指向保持不变，因此应满足
+\begin{equation}
+  {}^{T}\boldsymbol R_{F,i}\boldsymbol a_t\approx\boldsymbol d_t,
+  \qquad i=1,\ldots,N,
+  \qquad
+  \lVert\boldsymbol a_t\rVert_2=\lVert\boldsymbol d_t\rVert_2=1.
+  \label{eq:ch4_twist_axis_invariance}
+\end{equation}
+单位长度约束并不表示轴的物理长度为 1，而是因为这里只需要方向；若不归一化，零向量也会
+使等式残差为零，问题便失去意义。这里的“稳定”是指同一次轴向旋转动作中，
+$\boldsymbol d_t$ 随时间近似不变，而不是指接收器姿态不变。
+
+为便于求解，引入不要求单位长度的临时合向量 $\boldsymbol m$，把轴辨识写成最小离散度问题
+\begin{equation}
+  \min_{\lVert\boldsymbol a\rVert_2=1,\,\boldsymbol m\in\mathbb R^3}
+  \sum_{i=1}^{N}
+  \left\|{}^{T}\boldsymbol R_{F,i}\boldsymbol a-\boldsymbol m\right\|_2^2.
+  \label{eq:ch4_twist_axis_least_squares}
+\end{equation}
+对固定的 $\boldsymbol a$，令
+$\boldsymbol v_i={}^T\boldsymbol R_{F,i}\boldsymbol a$。对
+$\boldsymbol m$ 求导并令其为零，有
+$2\sum_i(\boldsymbol m-\boldsymbol v_i)=0$，因此最优合向量为
+$\boldsymbol m=N^{-1}\sum_i\boldsymbol v_i$。将它写成矩阵形式，定义
+\begin{equation}
+  \bar{\boldsymbol R}_F=\frac{1}{N}
+  \sum_{i=1}^{N}{}^{T}\boldsymbol R_{F,i},
+  \label{eq:ch4_mean_forearm_rotation}
+\end{equation}
+便有 $\boldsymbol m=\bar{\boldsymbol R}_F\boldsymbol a$。注意
+$\bar{\boldsymbol R}_F$ 只是多个矩阵的算术平均，用于轴辨识；它一般不是合法旋转矩阵，
+也不被当作前臂平均姿态。
+
+由于每个 $\boldsymbol R_{F,i}$ 都保持长度，$\lVert\boldsymbol v_i\rVert_2=1$。把最优均值
+代回式~\eqref{eq:ch4_twist_axis_least_squares}，利用方差分解可得
+\begin{align}
+  \sum_i\lVert\boldsymbol v_i-\bar{\boldsymbol v}\rVert_2^2
+  &=\sum_i\lVert\boldsymbol v_i\rVert_2^2
+    -N\lVert\bar{\boldsymbol v}\rVert_2^2 \nonumber\\
+  &=N-N\lVert\bar{\boldsymbol R}_F\boldsymbol a\rVert_2^2.
+  \label{eq:ch4_twist_axis_variance}
+\end{align}
+因此最小化方向离散度等价于最大化合向量长度，局部轴为
+\begin{equation}
+  \boldsymbol a_t=
+  \arg\max_{\lVert\boldsymbol a\rVert=1}
+  \lVert\bar{\boldsymbol R}_F\boldsymbol a\rVert_2,
+  \label{eq:ch4_twist_axis_svd}
+\end{equation}
+若 $\bar{\boldsymbol R}_F=\boldsymbol U\boldsymbol\Sigma\boldsymbol V^{\mathrm T}$，则对任意
+单位向量 $\boldsymbol a$，有
+$\lVert\bar{\boldsymbol R}_F\boldsymbol a\rVert_2^2
+=\boldsymbol a^{\mathrm T}\boldsymbol V\boldsymbol\Sigma^2
+\boldsymbol V^{\mathrm T}\boldsymbol a$。Rayleigh 商在 $\boldsymbol a$ 取
+$\boldsymbol V$ 的第一列时最大，所以 $\boldsymbol a_t$ 就是最大奇异值对应的右奇异向量；
+空间轴随后由
+$\boldsymbol d_t=\bar{\boldsymbol R}_F\boldsymbol a_t/
+\lVert\bar{\boldsymbol R}_F\boldsymbol a_t\rVert_2$ 得到。$\boldsymbol a_t$ 与
+$-\boldsymbol a_t$ 描述同一条无向轴，系统再根据前臂“肘到腕”的正向约定确定符号。
+
+系统对残差进行基于中位数绝对
+偏差的迭代剔除，降低偶发姿态跳变的影响；同时通过样本对之间的相对旋转检查动作范围。
+只有当前臂旋转范围至少达到 $55^\circ$、大臂姿态变化不超过 $15^\circ$，且旋转轴拟合
+RMS 不超过 $15^\circ$ 时，才继续执行后续标定。
+
+该旋转轴专门服务于腕部旋前/旋后估计。它不与前臂“肘到腕”的方向轴强制共用，因为皮肤
+滑动、绑带安装和参考动作误差会使两者的最优拟合结果存在差异。实际实现分别辨识前臂方向
+轴与旋转轴，以避免一个轴同时承担两个不同物理任务造成系统性偏差。
+
+\subsection{大臂方向的仿射位置--方向模型}
+\label{subsec:ch4_upper_arm_affine_model}
+
+大臂接收器固定在软组织表面，其姿态容易受到皮肤相对肱骨转动的影响。实验开发过程中发现，
+直接使用大臂接收器姿态估计肱骨轴向运动会引入较大误差。因此，当前混合模型主要利用大臂
+接收器的位置恢复大臂方向。这里的目标不是根据位置直接回归关节角，而是先恢复具有明确
+几何意义的单位方向 ${}^{B}\hat{\boldsymbol u}$，再由逆运动学关系求解关节变量。
+
+若接收器与肩关节构成理想刚体，大臂运动时接收器应在以肩关节为中心的球面上运动。但实际
+轨迹受绑带、软组织和发射器安装影响，前举路径往往呈现非球形畸变。为此，本研究使用如下
+一阶仿射位置--方向模型：
+\begin{equation}
+  {}^{T}\boldsymbol p_{U,i}
+  =\boldsymbol c+\boldsymbol M\,{}^{B}\boldsymbol u_i^{*}
+  +\boldsymbol\varepsilon_i,
+  \label{eq:ch4_upper_affine_model}
+\end{equation}
+其中，$\boldsymbol c\in\mathbb R^3$ 为本次安装下的轨迹中心，
+$\boldsymbol M\in\mathbb R^{3\times3}$ 为从人体标准方向到发射器坐标位移的线性部分，
+${}^{B}\boldsymbol u_i^{*}$ 是第 $i$ 个参考姿势的理论大臂方向，
+$\boldsymbol\varepsilon_i$ 汇集摆姿误差、软组织运动和测量噪声。$\boldsymbol c$ 是用于
+位置--方向映射的虚拟中心，不应直接解释为解剖学肩关节中心。
+
+这里的人体标准方向是用 $\{B\}$ 表达的三分量单位向量。例如 DOWN 的理论方向为
+$[0,0,-1]^{\mathrm T}$，其他姿势则由表~\ref{tab:ch4_reference_poses} 的关节角代入
+式~\eqref{eq:ch4_shoulder_rotation} 和式~\eqref{eq:ch4_segment_directions} 得到。对任意
+$\boldsymbol u=[u_x,u_y,u_z]^{\mathrm T}$，矩阵乘积可展开为
+$\boldsymbol M\boldsymbol u=u_x\boldsymbol m_1+u_y\boldsymbol m_2+u_z\boldsymbol m_3$，
+即用 $\boldsymbol M$ 的三列把标准方向的三个分量转换为发射器坐标系中的位移。若
+$\det(\boldsymbol M)\neq0$，该线性变换可逆，测得位移便能唯一反算为方向。
+
+式~\eqref{eq:ch4_upper_affine_model} 不是对人体肩关节形状的既有解剖模型，而是针对本系统
+数据特征建立的经验标定模型。它可由理想刚体球面模型
+$\boldsymbol p=\boldsymbol c+r\boldsymbol R\boldsymbol u$ 推广而来：把统一尺度和旋转
+$r\boldsymbol R$ 放宽为一般可逆矩阵 $\boldsymbol M$，便允许三个主方向具有不同的尺度和
+耦合。该形式仍保持线性可估计和可逆求方向，同时能够描述本次安装下的非球形轨迹。
+
+该方法综合使用两类观测：大臂方向主要由接收器\emph{位置}恢复，而前臂方向和轴向
+旋转由接收器\emph{姿态}恢复。由位置恢复大臂方向，是指由测得的位置
+${}^{T}\boldsymbol p_U$ 反求单位向量 ${}^{B}\hat{\boldsymbol u}$，而不是估计大臂长度或
+肩关节中心。图~\ref{fig:ch4_affine_geometry} 给出式~\eqref{eq:ch4_upper_affine_model} 的
+几何含义。
+
+\begin{figure}[htbp]
+  \centering
+  \fbox{\parbox{0.92\linewidth}{\centering
+    示意图内容：以 $\boldsymbol c$ 为椭球中心，单位方向
+    ${}^{B}\boldsymbol u_i^{*}$ 经过 $\boldsymbol M$ 映射为从 $\boldsymbol c$ 指向
+    ${}^{T}\boldsymbol p_{U,i}$ 的位移；标出实测点、重投影点 $\hat{\boldsymbol p}_U$、
+    残差 $\boldsymbol\varepsilon_i$ 与模型误差 $e_M$。左侧可并列绘制单位球，右侧绘制其
+    经过 $\boldsymbol M$ 后的椭球像。}}
+  \caption{大臂仿射位置--方向模型的几何解释（待替换为正式绘图）}
+  \label{fig:ch4_affine_geometry}
+\end{figure}
+
+单位方向满足
+$({}^{B}\boldsymbol u)^{\mathrm T}{}^{B}\boldsymbol u=1$。忽略噪声并令
+$\boldsymbol x={}^{T}\boldsymbol p_U-\boldsymbol c$，由
+$\boldsymbol x=\boldsymbol M{}^{B}\boldsymbol u$ 可得
+\begin{equation}
+  \boldsymbol x^{\mathrm T}\boldsymbol M^{-\mathrm T}
+  \boldsymbol M^{-1}\boldsymbol x=1,
+  \label{eq:ch4_affine_ellipsoid_implicit}
+\end{equation}
+这里引入 $\boldsymbol x$ 只是为了简化表达：它是从虚拟中心 $\boldsymbol c$ 指向当前接收器
+位置的位移，不是新的测量量。将 ${}^{B}\boldsymbol u=\boldsymbol M^{-1}\boldsymbol x$
+代回单位长度约束即可得到式~\eqref{eq:ch4_affine_ellipsoid_implicit}，这正是以
+$\boldsymbol c$ 为中心的椭球面二次型。右侧之所以等于 1，是因为被代回的
+${}^{B}\boldsymbol u$ 本身是单位方向；若二次型小于或大于 1，就分别表示点落在标定椭球
+内部或外部，而不是理想模型表面。若对矩阵作奇异值分解
+\begin{equation}
+  \boldsymbol M=\boldsymbol U\boldsymbol\Sigma\boldsymbol V^{\mathrm T},
+  \qquad
+  \boldsymbol\Sigma=\operatorname{diag}(\sigma_1,\sigma_2,\sigma_3),
+  \label{eq:ch4_affine_matrix_svd}
+\end{equation}
+令 $\boldsymbol v=\boldsymbol V^{\mathrm T}{}^{B}\boldsymbol u$、
+$\boldsymbol y=\boldsymbol U^{\mathrm T}\boldsymbol x$。因为 $\boldsymbol U$ 和
+$\boldsymbol V$ 都是旋转/正交基变换，$\lVert\boldsymbol v\rVert_2=1$；又有
+$\boldsymbol y=\boldsymbol\Sigma\boldsymbol v$，即 $y_j=\sigma_j v_j$。于是
+$\sum_j y_j^2/\sigma_j^2=\sum_j v_j^2=1$，这说明 $\boldsymbol U$ 的三列是椭球主轴方向，
+$\sigma_j$ 是对应半轴长度。
+则 $\boldsymbol U$ 给出椭球主轴方向，$\sigma_1,\sigma_2,\sigma_3$ 给出三个半轴长度。
+当三个奇异值相等时，说明三个主方向的尺度相同；若
+$\boldsymbol M=r\boldsymbol R$，线性变换只包含统一尺度 $r$ 和旋转 $\boldsymbol R$，模型便
+退化为半径为 $r$ 的球面。若奇异值不同，单位球在三个主方向上被拉伸为不同半轴长度，形成
+椭球。因此，椭球是单位方向集合经过本次安装相关线性变换后的位置轨迹，而不是对人体肩关节形状的
+解剖学假设。实际七个参考姿势只覆盖该椭球面的有限区域，本模型应理解为工作空间内的经验
+标定模型，而非完整肩部轨迹的全局物理模型。
+
+所有参考样本通过最小二乘求解
+\begin{equation}
+  (\hat{\boldsymbol c},\hat{\boldsymbol M})=
+  \arg\min_{\boldsymbol c,\boldsymbol M}
+  \sum_i\left\|
+  {}^{T}\boldsymbol p_{U,i}-\boldsymbol c-
+  \boldsymbol M{}^{B}\boldsymbol u_i^{*}
+  \right\|_2^2.
+  \label{eq:ch4_upper_affine_fit}
+\end{equation}
+式~\eqref{eq:ch4_upper_affine_fit} 对 $\boldsymbol c$ 和 $\boldsymbol M$ 是线性最小二乘
+问题。令设计矩阵 $\boldsymbol X$ 的第 $i$ 行为
+$[({}^{B}\boldsymbol u_i^{*})^{\mathrm T},1]$，位置矩阵 $\boldsymbol P$ 的第 $i$ 行为
+$({}^{T}\boldsymbol p_{U,i})^{\mathrm T}$，并定义
+$\boldsymbol\Theta=[\boldsymbol M\ \boldsymbol c]^{\mathrm T}\in\mathbb R^{4\times3}$，
+则全部样本可写成 $\boldsymbol P=\boldsymbol X\boldsymbol\Theta+\boldsymbol E$。
+最小化 $\lVert\boldsymbol P-\boldsymbol X\boldsymbol\Theta\rVert_F^2$，对
+$\boldsymbol\Theta$ 求导并令其为零，得到
+\begin{equation}
+  \boldsymbol X^{\mathrm T}\boldsymbol X\hat{\boldsymbol\Theta}
+  =\boldsymbol X^{\mathrm T}\boldsymbol P,
+  \qquad
+  \hat{\boldsymbol\Theta}=
+  (\boldsymbol X^{\mathrm T}\boldsymbol X)^{-1}
+  \boldsymbol X^{\mathrm T}\boldsymbol P=\boldsymbol X^{+}\boldsymbol P.
+  \label{eq:ch4_upper_affine_closed_form}
+\end{equation}
+其中 $\boldsymbol X^{+}$ 为 Moore--Penrose 伪逆；数值实现可使用 SVD 或最小二乘分解而不
+显式求逆。$\hat{\boldsymbol\Theta}$ 的前三行给出 $\hat{\boldsymbol M}^{\mathrm T}$，最后
+一行给出 $\hat{\boldsymbol c}^{\mathrm T}$。为了把常量中心项和三维方向项写在同一个线性
+方程中，将每个理论方向
+在末尾附加常数 1，形成增广向量
+$[({}^{B}\boldsymbol u_i^{*})^{\mathrm T},1]$。相应设计矩阵必须具有满列秩 4，即四个列方向
+都具有独立信息；否则轨迹
+中心和全部仿射分量不能被唯一辨识。DOWN、FORWARD 和 SIDEWAYS 三类方向不足以满足这一
+条件，因此标定流程额外引入 FORWARD\_30 和 FORWARD\_60，以增加前举路径上的方向变化
+并改善模型条件。
+
+标定结束后的每个估计时刻，根据当前大臂接收器位置计算未归一化方向
+\begin{equation}
+  \tilde{\boldsymbol u}=
+  \hat{\boldsymbol M}^{-1}
+  ({}^{T}\boldsymbol p_U-\hat{\boldsymbol c}),
+  \label{eq:ch4_upper_direction_raw}
+\end{equation}
+该式直接由无噪声模型
+${}^{T}\boldsymbol p_U-\hat{\boldsymbol c}
+=\hat{\boldsymbol M}{}^{B}\boldsymbol u$ 两侧左乘
+$\hat{\boldsymbol M}^{-1}$ 得到。$\tilde{\boldsymbol u}$ 是用人体坐标系 $\{B\}$ 表达的
+三分量向量；其方向估计大臂从肩指向肘的朝向，但受噪声影响时模长不一定为 1。
+并归一化得到
+\begin{equation}
+  {}^{B}\hat{\boldsymbol u}=
+  \frac{\tilde{\boldsymbol u}}
+  {\lVert\tilde{\boldsymbol u}\rVert_2}.
+  \label{eq:ch4_upper_direction_normalized}
+\end{equation}
+归一化式来自单位方向定义：令
+$r=\lVert\tilde{\boldsymbol u}\rVert_2$，则
+$\lVert\tilde{\boldsymbol u}/r\rVert_2
+=\lVert\tilde{\boldsymbol u}\rVert_2/r=1$，并且正比例缩放不改变方向。
+若当前点严格位于标定椭球面上，则
+$\lVert\tilde{\boldsymbol u}\rVert_2=1$，因为此时逆变换恰好恢复生成该位置的单位方向；
+实际数据受噪声影响通常偏离曲面，因此仍需归一化。
+这一过程可以理解为先用逆仿射变换消除安装相关的方向性畸变，再将结果投影回单位方向空间。
+
+矩阵 $\hat{\boldsymbol M}$ 的奇异值表示沿三个主方向的位移尺度。最小奇异值过小时，说明
+某一方向几乎没有被参考姿势激励，求逆时该方向的微小位置噪声会被显著放大。为此定义条件数
+\begin{equation}
+  \kappa(\hat{\boldsymbol M})=
+  \frac{\sigma_{\max}(\hat{\boldsymbol M})}
+       {\sigma_{\min}(\hat{\boldsymbol M})}.
+  \label{eq:ch4_affine_condition_number}
+\end{equation}
+由 SVD 可知，逆变换在第 $j$ 个奇异方向上把位置扰动放大为原来的 $1/\sigma_j$；最坏方向
+与最好方向的相对放大比正是
+$\sigma_{\max}/\sigma_{\min}$，因此得到式~\eqref{eq:ch4_affine_condition_number}。
+条件数越接近 1，三个方向的尺度越均衡；条件数过大则表明参考方向分布不足、摆姿不一致或
+拟合接近奇异。当前标定质量门槛要求 $\kappa(\hat{\boldsymbol M})\leq4.0$。
+
+为了检测设备移动或当前动作严重超出标定范围，系统将估计方向重新投影到椭球表面：
+\begin{equation}
+  \hat{\boldsymbol p}_U=
+  \hat{\boldsymbol c}+
+  \hat{\boldsymbol M}{}^{B}\hat{\boldsymbol u},
+  \label{eq:ch4_upper_position_reprojection}
+\end{equation}
+这里 ${}^{T}\boldsymbol p_U$ 是当前时刻由大臂接收器直接测得的位置；
+$\hat{\boldsymbol p}_U$ 则是在同一时刻，把反算并归一化后的方向
+${}^{B}\hat{\boldsymbol u}$ 重新代入标定模型得到的预测位置。若当前测量与标定轨迹完全
+一致，两者应重合。
+并定义位置模型误差
+\begin{equation}
+  e_M=\left\|{}^{T}\boldsymbol p_U-
+  \hat{\boldsymbol p}_U\right\|_2.
+  \label{eq:ch4_upper_model_error}
+\end{equation}
+两位置之差是从模型预测点指向实测点的三维残差，取欧氏模长后得到标量 $e_M$，其单位为
+米（日志中换算为毫米）。因此它衡量的是当前接收器位置与本次标定模型的一致性，而不是
+直接测得的人体关节角误差。
+在线运行时，若 $e_M>50\,\mathrm{mm}$，当前帧被保护性丢弃。该误差不等同于人体大臂
+方向的绝对真值误差，而是接收器位置与本次安装模型的一致性指标。小的 $e_M$ 只能说明
+当前数据与标定轨迹相容；要评价大臂方向的绝对精度，仍需要独立的光学动作捕捉或其他真值
+测量系统。
+
+\subsection{前臂方向与坐标对齐}
+\label{subsec:ch4_forearm_direction_alignment}
+
+设 $\boldsymbol a_d$ 为前臂接收器局部坐标系中的“肘到腕”方向，$\boldsymbol A_d$ 为发射器
+坐标系到人体标准坐标系的旋转。对于第 $i$ 个参考姿势，预测方向为
+\begin{equation}
+  {}^{B}\hat{\boldsymbol f}_i=
+  \boldsymbol A_d\,{}^{T}\boldsymbol R_{F,i}\boldsymbol a_d.
+  \label{eq:ch4_forearm_direction_prediction}
+\end{equation}
+
+式~\eqref{eq:ch4_forearm_direction_prediction} 表示两步坐标变换：先用
+${}^{T}\boldsymbol R_{F,i}$ 把接收器内部的候选方向 $\boldsymbol a_d$ 旋转到发射器坐标系，
+再用 $\boldsymbol A_d$ 将其统一表达在人体坐标系。旋转矩阵只改变表达坐标系和朝向，不改变
+向量长度，因此若 $\lVert\boldsymbol a_d\rVert_2=1$，预测的
+${}^{B}\hat{\boldsymbol f}_i$ 也应为单位向量。
+
+已知量是每个参考姿势的接收器旋转 ${}^{T}\boldsymbol R_{F,i}$ 和由理论关节角正向计算的
+前臂方向 ${}^{B}\boldsymbol f_i^{*}$；未知量是同一个局部轴 $\boldsymbol a_d$ 和同一个坐标
+对齐旋转 $\boldsymbol A_d$。二者相乘使问题呈双线性，因此采用交替优化。固定
+$\boldsymbol a_d$ 时，先计算发射器坐标系中的测量方向
+$\boldsymbol b_i={}^T\boldsymbol R_{F,i}\boldsymbol a_d$，随后求使
+$\boldsymbol A_d\boldsymbol b_i$ 最接近理论方向的 $\boldsymbol A_d$，这正是 Wahba 旋转
+对齐问题~\cite{wahba1965least}。固定 $\boldsymbol A_d$ 时，目标函数中与
+$\boldsymbol a_d$ 有关的部分等价于最大化
+$\boldsymbol a_d^{\mathrm T}\sum_i{}^T\boldsymbol R_{F,i}^{\mathrm T}
+\boldsymbol A_d^{\mathrm T}{}^B\boldsymbol f_i^*$，所以更新为
+\begin{equation}
+  \boldsymbol a_d\leftarrow
+  \frac{\displaystyle\sum_i{}^T\boldsymbol R_{F,i}^{\mathrm T}
+  \boldsymbol A_d^{\mathrm T}{}^B\boldsymbol f_i^*}
+  {\displaystyle\left\|\sum_i{}^T\boldsymbol R_{F,i}^{\mathrm T}
+  \boldsymbol A_d^{\mathrm T}{}^B\boldsymbol f_i^*\right\|_2}.
+  \label{eq:ch4_forearm_axis_update}
+\end{equation}
+分子把每个理论方向依次反变换回接收器局部坐标系并求和，分母将结果重新归一化。由于交替
+问题可能有不同局部解，算法分别从接收器局部坐标系的六个有向坐标轴
+$\{+\boldsymbol e_x,-\boldsymbol e_x,+\boldsymbol e_y,-\boldsymbol e_y,
++\boldsymbol e_z,-\boldsymbol e_z\}$ 初始化，最后保留参考方向 RMS 最小的解；“六个坐标轴”
+指三个轴的正、负两个方向，并不是六个不同物理关节轴。
+
+旋转对齐子问题为
+\begin{equation}
+  \hat{\boldsymbol A}_d=
+  \arg\min_{\boldsymbol A\in SO(3)}
+  \sum_i\left\|
+  \boldsymbol A\,{}^{T}\boldsymbol R_{F,i}\boldsymbol a_d-
+  {}^{B}\boldsymbol f_i^{*}
+  \right\|_2^2,
+  \label{eq:ch4_forearm_wahba_problem}
+\end{equation}
+对固定的 $\boldsymbol a_d$，令
+$\boldsymbol H=\sum_i{}^{B}\boldsymbol f_i^*\boldsymbol b_i^{\mathrm T}$，并作 SVD
+$\boldsymbol H=\boldsymbol U\boldsymbol\Sigma\boldsymbol V^{\mathrm T}$。展开平方项时，
+$\lVert\boldsymbol A\boldsymbol b_i\rVert_2^2$ 和
+$\lVert{}^B\boldsymbol f_i^*\rVert_2^2$ 都等于 1，所以最小化平方误差等价于最大化
+$\sum_i({}^B\boldsymbol f_i^*)^{\mathrm T}\boldsymbol A\boldsymbol b_i$。正交 Procrustes
+解为
+\begin{equation}
+  \hat{\boldsymbol A}_d=\boldsymbol U
+  \operatorname{diag}\!\left(1,1,
+  \det(\boldsymbol U\boldsymbol V^{\mathrm T})\right)
+  \boldsymbol V^{\mathrm T},
+  \label{eq:ch4_forearm_wahba_svd}
+\end{equation}
+其中最后一个对角元素保证 $\det(\hat{\boldsymbol A}_d)=1$，避免得到反射矩阵。完成标定后，
+每个估计时刻的前臂
+单位方向为
+\begin{equation}
+  {}^{B}\hat{\boldsymbol f}=
+  \frac{
+    \hat{\boldsymbol A}_d\,{}^{T}\boldsymbol R_F\hat{\boldsymbol a}_d
+  }{
+    \left\|
+      \hat{\boldsymbol A}_d\,{}^{T}\boldsymbol R_F\hat{\boldsymbol a}_d
+    \right\|_2
+  }.
+  \label{eq:ch4_forearm_direction_online}
+\end{equation}
+该式就是式~\eqref{eq:ch4_forearm_direction_prediction} 去掉参考姿势下标后的应用形式。理论上
+三个旋转/单位轴运算已经保持模长为 1；分母用于抑制浮点累计误差，并在模长接近零时触发
+无效数据保护。
+
+除了方向映射，系统还建立独立的姿态对齐矩阵 $\boldsymbol A_t$ 和固定安装旋转
+$\boldsymbol R_m$，用于计算 wrist roll。姿态对齐把接收器报告的完整三维旋转转换到人体
+模型坐标系；$\boldsymbol R_m$ 则记录接收器局部坐标系相对理论前臂坐标系的固定安装角。
+在 DOWN 姿势下，理论前臂姿态作为腕部零位；三次 DOWN 重复的平均旋转确定本次安装的固定
+旋转。在线计算时先去除肩、肘造成的理论旋转，再去除 $\boldsymbol R_m$，剩余的绕前臂纵轴
+分量才被解释为腕部扭转。由此，固定安装角和前臂方向误差不会直接被误认为 wrist roll。
+
+\subsection{肘角的安装级仿射修正}
+\label{subsec:ch4_elbow_affine_correction}
+
+由两个单位方向可以得到几何肘角
+\begin{equation}
+  q_{e,g}=\arcsin\left(
+  \operatorname{clip}
+  ( {}^{B}\hat{\boldsymbol u}^{\mathrm T}
+  {}^{B}\hat{\boldsymbol f},-1,1)
+  \right).
+  \label{eq:ch4_geometric_elbow_angle}
+\end{equation}
+
+下标 $g$ 表示 geometric，即由两条肢段方向直接得到的几何角。在本研究的零位约定中，
+弯肘约 $90^\circ$ 时两个方向近似正交，因而 $q_{e,g}\approx0$；
+手臂伸直时二者近似平行，因而 $q_{e,g}\approx90^\circ$。由于两个方向拟合各自存在固定
+残差，几何角可能同时存在零位偏差和幅值缩放误差：固定零偏只能整体平移角度，不能改变从
+弯曲端到伸直端的量程；单独改变增益又不能校正零位。因此本研究对每次安装分别拟合一维
+仿射修正，即缩放加平移模型
+\begin{equation}
+  q_e=\operatorname{clip}
+  (s_e q_{e,g}+b_e,\,0,\,\pi/2),
+  \label{eq:ch4_elbow_affine_correction}
+\end{equation}
+其中五类姿势是 DOWN、FORWARD、SIDEWAYS、STRAIGHT\_DOWN 和
+STRAIGHT\_FORWARD。对第 $i$ 类姿势，先由实测方向计算
+$x_i=q_{e,g,i}$，再从表~\ref{tab:ch4_reference_poses} 取得理论目标
+$y_i=q_{e,i}^{*}$；前两类的 $y_i=0$，后三类的 $y_i=\pi/2$。增益和偏置由
+\begin{equation}
+  (\hat s_e,\hat b_e)=
+  \arg\min_{s,b}\sum_i(sx_i+b-y_i)^2
+  \label{eq:ch4_elbow_affine_fit}
+\end{equation}
+求得。令 $\bar x$、$\bar y$ 为样本均值，对目标函数分别关于 $s,b$ 求导并令其为零，可得
+\begin{equation}
+  \hat s_e=
+  \frac{\sum_i(x_i-\bar x)(y_i-\bar y)}
+       {\sum_i(x_i-\bar x)^2},
+  \qquad
+  \hat b_e=\bar y-\hat s_e\bar x.
+  \label{eq:ch4_elbow_affine_closed_form}
+\end{equation}
+因此 $s_e$ 校正几何角从弯曲端到伸直端的量程，$b_e$ 校正整体零位偏差；
+式~\eqref{eq:ch4_elbow_affine_correction} 最后的 $\operatorname{clip}$ 只把输出限制在本模型
+定义的 $[0,\pi/2]$ 区间。若所有 $x_i$ 几乎相同，分母趋近零，说明标定动作没有提供足够
+的肘角变化，参数不可辨识。为拒绝异常标定，系统要求 $0.75\leq s_e\leq1.50$，且
+$|b_e|\leq20^\circ$。若拟合不可辨识或超出合理范围，系统保留未经修正的几何肘角，同时
+输出警告。
+
+\subsection{标定质量门槛与实机资格}
+\label{subsec:ch4_calibration_quality_gates}
+
+标定参数并非只要能够求解就可进入真机。系统在保存前检查表~\ref{tab:ch4_quality_gates}
+所列工程门槛。
+\begin{table}[htbp]
+  \centering
+  \caption{安装级标定质量门槛}
+  \label{tab:ch4_quality_gates}
+  \begin{tabularx}{\linewidth}{@{}XllX@{}}
+    \toprule
+    检查项 & 建议/诊断阈值 & 硬限制 & 不通过时的处理 \\
+    \midrule
+    参考姿势重复差异 & --- & $15^\circ$ & 重采当前姿势 \\
+    大臂方向参考误差 & $10^\circ$ & $15^\circ$ & 警告/拒绝保存 \\
+    前臂方向参考误差 & $10^\circ$；真机资格 $20^\circ$ & $25^\circ$ & 警告、仅诊断或拒绝 \\
+    前臂腕部零位重复误差 & --- & $15^\circ$ & 拒绝保存 \\
+    仿射矩阵条件数 & 越接近 1 越好 & 4.0 & 拒绝保存 \\
+    仿射位置模型 RMS/最大误差 & $30/50\,\mathrm{mm}$ & $35/65\,\mathrm{mm}$ & 警告/拒绝保存 \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+表中的“建议/诊断阈值”用于提示边缘质量，“硬限制”决定标定文件能否保存，两者不应简单
+理解为“仿真门槛”和“实机门槛”。仿真与 dry-run 仍可使用通过硬限制但质量边缘的标定；
+真机资格另由更严格的前臂方向条件控制。若前臂方向误差超过 $20^\circ$ 但仍未超过硬限制
+$25^\circ$，标定可以作为诊断资料保存，
+但会被标记为 \texttt{dry\_run\_only: true}。该标定只允许用于 dry-run 和离线诊断，
+重定向节点拒绝向真机主题发布关节目标。该设计把“算法能够产生数值”和“标定具备实机
+资格”明确分开。
+
+这些阈值是本项目的工程安全标准，并非电磁跟踪器或人形机器人领域的通用精度标准。参考
+姿势残差描述标定模型与人工构建姿势之间的一致性，不能替代独立视觉系统测得的人体姿态
+真值误差。
+
+\section{在线人体手臂姿态估计}
+\label{sec:ch4_online_arm_estimation}
+
+安装标定完成后，每一对同步位姿首先被转换为三个中间几何量：大臂单位方向
+${}^{B}\hat{\boldsymbol u}$、前臂单位方向 ${}^{B}\hat{\boldsymbol f}$，以及经过腕部姿态
+对齐的前臂接收器旋转 ${}^{B}\boldsymbol R_F$。其中，大臂方向由
+式~\eqref{eq:ch4_upper_direction_raw}--\eqref{eq:ch4_upper_direction_normalized} 对当前大臂
+接收器位置进行逆仿射映射得到；前臂方向由式~\eqref{eq:ch4_forearm_direction_online} 对当前
+前臂接收器姿态和已标定局部轴进行变换得到；“腕部姿态对齐”则指用 $\boldsymbol A_t$ 将完整
+接收器旋转转换到人体模型坐标系。五个关节量并不是同时进行黑箱优化，而是
+按照几何依赖关系逐级求解：先由大臂方向确定 $q_p,q_r$，再由两条肢段方向确定几何肘角
+$q_{e,g}$ 和肩部轴向角 $q_y$，最后从前臂残余旋转中提取 $q_w$。几何肘角随后经过本次
+安装的增益和偏置修正，形成最终输出 $q_e$。
+
+这种求解顺序保留了每个变量的物理意义，也使不可观测条件能够被显式检测。它与输入信息的
+对应关系可概括为
+\begin{equation}
+  ({}^{T}\boldsymbol p_U,{}^{T}\boldsymbol R_F)
+  \longrightarrow
+  ({}^{B}\hat{\boldsymbol u},{}^{B}\hat{\boldsymbol f},
+   {}^{B}\boldsymbol R_F)
+  \longrightarrow
+  (q_p,q_r,q_y,q_{e,g},q_w)
+  \longrightarrow
+  (q_p,q_r,q_y,q_e,q_w).
+  \label{eq:ch4_online_estimation_chain}
+\end{equation}
+第一支箭头应用标定参数：由 ${}^{T}\boldsymbol p_U$ 经逆仿射映射得到
+${}^{B}\hat{\boldsymbol u}$，由 ${}^{T}\boldsymbol R_F$ 及局部前臂轴得到
+${}^{B}\hat{\boldsymbol f}$ 和完整对齐姿态 ${}^{B}\boldsymbol R_F$。第二支箭头应用几何
+逆解，依次求出肩部、几何肘角和前臂扭转；第三支箭头只对几何肘角应用
+$q_e=s_e q_{e,g}+b_e$。因此式~\eqref{eq:ch4_online_estimation_chain} 是数据依赖关系的摘要，
+并不表示把不同量直接拼接后进行一次黑箱矩阵运算。
+
+\subsection{肩部 pitch 与 roll}
+\label{subsec:ch4_shoulder_pitch_roll}
+
+将得到的大臂单位方向写为
+\begin{equation}
+  {}^{B}\hat{\boldsymbol u}=
+  \begin{bmatrix}u_x&u_y&u_z\end{bmatrix}^{\mathrm T}
+  \label{eq:ch4_upper_direction_components}
+\end{equation}
+式~\eqref{eq:ch4_upper_direction_components} 只是给三维单位向量的三个分量命名，即
+$u_x={}^B\hat{\boldsymbol u}\cdot\boldsymbol e_x$、
+$u_y={}^B\hat{\boldsymbol u}\cdot\boldsymbol e_y$、
+$u_z={}^B\hat{\boldsymbol u}\cdot\boldsymbol e_z$，并且
+$u_x^2+u_y^2+u_z^2=1$。由于 $\boldsymbol R_z(q_y)$ 绕零位大臂轴旋转，不改变
+$\boldsymbol a_{u,0}=[0,0,-1]^{\mathrm T}$，大臂方向只与 $q_p,q_r$ 有关。展开
+式~\eqref{eq:ch4_segment_directions} 可得
+\begin{equation}
+  {}^{B}\hat{\boldsymbol u}=
+  \begin{bmatrix}
+    -\sin q_p\cos q_r\\
+    \sin q_r\\
+    -\cos q_p\cos q_r
+  \end{bmatrix}.
+  \label{eq:ch4_upper_direction_expanded}
+\end{equation}
+这里的零位大臂轴就是式~\eqref{eq:ch4_zero_segment_axes} 定义的
+$\boldsymbol a_{u,0}$。把式~\eqref{eq:ch4_elementary_rotations} 的矩阵逐步代入，有
+\begin{align}
+\boldsymbol v_1
+&=\boldsymbol R_z(q_y)\boldsymbol a_{u,0}
+=
+\begin{bmatrix}
+\cos q_y&-\sin q_y&0\\
+\sin q_y& \cos q_y&0\\0&0&1
+\end{bmatrix}
+\begin{bmatrix}0\\0\\-1\end{bmatrix}
+=\begin{bmatrix}0\\0\\-1\end{bmatrix},
+\nonumber\\
+\boldsymbol v_2
+&=\boldsymbol R_x(q_r)\boldsymbol v_1
+=
+\begin{bmatrix}
+1&0&0\\0&\cos q_r&-\sin q_r\\0&\sin q_r&\cos q_r
+\end{bmatrix}
+\begin{bmatrix}0\\0\\-1\end{bmatrix}
+=\begin{bmatrix}0\\\sin q_r\\-\cos q_r\end{bmatrix},
+\nonumber\\
+{}^{B}\hat{\boldsymbol u}
+&=\boldsymbol R_y(q_p)\boldsymbol v_2
+=
+\begin{bmatrix}
+\cos q_p&0&\sin q_p\\0&1&0\\-\sin q_p&0&\cos q_p
+\end{bmatrix}
+\begin{bmatrix}0\\\sin q_r\\-\cos q_r\end{bmatrix}
+=
+\begin{bmatrix}
+-\sin q_p\cos q_r\\\sin q_r\\-\cos q_p\cos q_r
+\end{bmatrix}.
+\label{eq:ch4_upper_direction_stepwise}
+\end{align}
+最后一个结果即式~\eqref{eq:ch4_upper_direction_expanded}。第一步也直接说明了为什么大臂
+方向中不含 $q_y$：零位大臂轴与 $z$ 轴重合，绕自身轴旋转不改变其指向。
+
+因此，肩部 pitch 和 roll 的主值可写为
+\begin{equation}
+  q_p=\operatorname{atan2}(-u_x,-u_z),
+  \qquad
+  q_r=\arcsin(\operatorname{clip}(u_y,-1,1)).
+  \label{eq:ch4_pitch_roll_inverse}
+\end{equation}
+
+由式~\eqref{eq:ch4_upper_direction_expanded}，
+$-u_x=\sin q_p\cos q_r$、$-u_z=\cos q_p\cos q_r$。当
+$\cos q_r>0$ 时，两者的比值给出 $\tan q_p$，而
+$\operatorname{atan2}(-u_x,-u_z)$ 同时使用正弦项和余弦项，能够保留象限；共同因子
+$\cos q_r$ 被消去。又因为 $u_y=\sin q_r$，在所选 roll 主值区间内有
+$q_r=\arcsin u_y$。$\operatorname{clip}$ 只防止浮点误差使输入略超出 $[-1,1]$。
+
+主值是反三角函数在约定区间内返回的代表解，因为同一方向可对应相差 $2\pi$ 的周期等价角。
+
+由于 \texttt{atan2} 的输出位于 $[-\pi,\pi]$，系统将当前结果展开到最接近上一帧的等价角，
+避免跨越 $\pm\pi$ 时产生整周跳变。
+
+当大臂接近正侧方时，$u_x$ 和 $u_z$ 同时接近零，pitch 对测量噪声高度敏感。定义 pitch
+可观测度
+\begin{equation}
+  o_p=\sqrt{u_x^2+u_z^2}=|\cos q_r|
+  \label{eq:ch4_pitch_observability}
+\end{equation}
+把 $u_x=-\sin q_p\cos q_r$、$u_z=-\cos q_p\cos q_r$ 代入，有
+$u_x^2+u_z^2=(\sin^2q_p+\cos^2q_p)\cos^2q_r=\cos^2q_r$，开平方即得到
+$o_p=|\cos q_r|$。因此 $o_p$ 正是大臂方向在人体 $x$--$z$ 平面上的投影长度；它趋近零
+时，式~\eqref{eq:ch4_pitch_roll_inverse} 的
+\texttt{atan2} 两个输入同时趋近零，pitch 不再可可靠辨识。
+在线算法采用带滞回的两状态机制：当 $o_p\leq0.50$ 时进入侧举奇异区，
+将 pitch 切换到统一的标准解 $q_p=0$；只有当手臂返回水平面以下且 $o_p\geq0.55$ 时才
+重新采用测量解。与此同时，roll 使用标准 pitch 坐标系下的 \texttt{atan2} 表达，使其
+能够连续通过 $90^\circ$，而不是被 \texttt{asin} 折回到主值范围。该处理保证从 DOWN
+直接侧举和从 FORWARD 转向侧举时，同一最终人体姿势映射到同一机器人目标。
+
+由式~\eqref{eq:ch4_upper_direction_expanded} 可见，$u_x$ 和 $u_z$ 都含有因子
+$\cos q_r$；当侧举接近 $|q_r|=90^\circ$ 时该因子趋近零，pitch 的分子和分母同时退化。
+默认阈值 0.50 和 0.55 分别约对应 $|q_r|=60^\circ$ 和 $56.6^\circ$，是系统为避免临界点
+抖动设置的进入/退出滞回阈值，而不是人体生理常数。进入奇异区后固定 $q_p=0$，相当于从
+无穷多个等价 pitch--roll 表示中选择统一标准解；退出阈值更高且要求回到水平面以下，使状态
+不会在噪声作用下频繁切换。
+
+\subsection{肘部伸展量}
+\label{subsec:ch4_online_elbow_angle}
+
+在运动学模型中，大臂和前臂方向分别为
+${}^{B}\hat{\boldsymbol u}={}^B\boldsymbol R_S\boldsymbol a_{u,0}$ 和
+${}^{B}\hat{\boldsymbol f}={}^B\boldsymbol R_S
+\boldsymbol R_y(q_{e,g})\boldsymbol a_{f,0}$。利用旋转矩阵保持内积的性质，有
+\begin{align}
+  ({}^{B}\hat{\boldsymbol u})^{\mathrm T}
+  {}^{B}\hat{\boldsymbol f}
+  &=\boldsymbol a_{u,0}^{\mathrm T}
+    \boldsymbol R_y(q_{e,g})\boldsymbol a_{f,0}
+  \nonumber\\
+  &=\sin q_{e,g}.
+  \label{eq:ch4_elbow_dot_product_derivation}
+\end{align}
+旋转矩阵满足 $\boldsymbol R^{\mathrm T}\boldsymbol R=\boldsymbol I$，因此对任意向量
+$\boldsymbol a,\boldsymbol b$ 都有
+$(\boldsymbol R\boldsymbol a)^{\mathrm T}(\boldsymbol R\boldsymbol b)
+=\boldsymbol a^{\mathrm T}\boldsymbol b$，即共同旋转不改变夹角或内积。在本式中，肩部旋转
+${}^{B}\boldsymbol R_S$ 因而被消去；再代入
+$\boldsymbol a_{u,0}=[0,0,-1]^{\mathrm T}$、
+$\boldsymbol a_{f,0}=[1,0,0]^{\mathrm T}$ 和式~\eqref{eq:ch4_elementary_rotations} 中
+$\boldsymbol R_y(q_{e,g})$ 的矩阵形式，可逐步得到
+\begin{align}
+\boldsymbol R_y(q_{e,g})\boldsymbol a_{f,0}
+&=
+\begin{bmatrix}
+\cos q_{e,g}&0&\sin q_{e,g}\\0&1&0\\
+-\sin q_{e,g}&0&\cos q_{e,g}
+\end{bmatrix}
+\begin{bmatrix}1\\0\\0\end{bmatrix}
+=\begin{bmatrix}\cos q_{e,g}\\0\\-\sin q_{e,g}\end{bmatrix},
+\nonumber\\
+\boldsymbol a_{u,0}^{\mathrm T}
+\boldsymbol R_y(q_{e,g})\boldsymbol a_{f,0}
+&=\begin{bmatrix}0&0&-1\end{bmatrix}
+\begin{bmatrix}\cos q_{e,g}\\0\\-\sin q_{e,g}\end{bmatrix}
+=\sin q_{e,g}.
+\label{eq:ch4_elbow_dot_product_expanded}
+\end{align}
+这便完成式~\eqref{eq:ch4_elbow_dot_product_derivation} 的逐元素推导。由于本模型约束
+$q_{e,g}\in[0,\pi/2]$，在该区间内 $\arcsin(\sin q_{e,g})=q_{e,g}$，于是得到
+式~\eqref{eq:ch4_geometric_elbow_angle}。
+
+因此，式~\eqref{eq:ch4_geometric_elbow_angle} 可以直接由两个肢段方向求得，而不依赖肩部
+三个角的具体数值。在本研究的约定下，$q_{e,g}=0$ 对应约 $90^\circ$ 屈肘，
+$q_{e,g}=\pi/2$ 对应伸直，本文将其称为肘部伸展量。
+
+这种零位来自当前 G1 左臂模型与重定向接口的关节语义：机器人模型零位附近，大臂向下而
+前臂向前，二者约成直角；正向 $q_e$ 将前臂逐渐转到与大臂同向。因此本文的 $q_e$ 是
+“从约 $90^\circ$ 弯肘零位出发的伸展量”，不等同于临床上通常从完全伸直定义的肘屈曲角。
+
+几何肘角 $q_{e,g}$ 直接由当前两条估计方向的内积得到，因而与当前测得的肘平面几何关系
+自洽；校正角 $q_e=s_eq_{e,g}+b_e$ 则补偿参考姿势中观察到的量程和零位偏差，是最终输出给
+重定向层的数值。计算 wrist 时，需要先从前臂接收器姿态中消去一个与当前两条实测方向完全
+一致的理论前臂姿态，所以必须使用 $q_{e,g}$。若改用已经缩放和平移的 $q_e$，理论前臂方向
+一般不再与 ${}^{B}\hat{\boldsymbol f}$ 一致，两者的差会进入残余旋转并被误判为转掌角。
+因此系统先用 $q_{e,g}$ 完成姿态分解，最后才把它修正为输出角 $q_e$。
+
+\subsection{肩部 yaw}
+\label{subsec:ch4_shoulder_yaw}
+
+大臂方向本身不能确定绕大臂轴的旋转。系统使用前臂在垂直于大臂方向平面内的分量估计
+肩部 yaw：
+\begin{equation}
+  \boldsymbol f_{\perp}=
+  {}^{B}\hat{\boldsymbol f}-
+  \left({}^{B}\hat{\boldsymbol f}^{\mathrm T}
+  {}^{B}\hat{\boldsymbol u}\right)
+  {}^{B}\hat{\boldsymbol u}.
+  \label{eq:ch4_forearm_perpendicular_component}
+\end{equation}
+
+任意向量 $\boldsymbol f$ 在单位轴 $\boldsymbol u$ 上的正交投影为
+$\operatorname{proj}_{\boldsymbol u}(\boldsymbol f)
+=(\boldsymbol f^{\mathrm T}\boldsymbol u)\boldsymbol u$：点积
+$\boldsymbol f^{\mathrm T}\boldsymbol u$ 是沿 $\boldsymbol u$ 的有符号标量分量，再乘
+$\boldsymbol u$ 恢复为三维向量。因此式~\eqref{eq:ch4_forearm_perpendicular_component}
+用前臂方向减去其沿大臂轴的分量，只留下大臂法平面内的部分。验证其确实垂直于大臂轴：
+\begin{equation}
+  {}^B\hat{\boldsymbol u}^{\mathrm T}\boldsymbol f_{\perp}
+  ={}^B\hat{\boldsymbol u}^{\mathrm T}{}^B\hat{\boldsymbol f}
+  -({}^B\hat{\boldsymbol f}^{\mathrm T}{}^B\hat{\boldsymbol u})
+   ({}^B\hat{\boldsymbol u}^{\mathrm T}{}^B\hat{\boldsymbol u})=0,
+  \label{eq:ch4_forearm_projection_orthogonality}
+\end{equation}
+其中最后一步使用了 $\lVert{}^B\hat{\boldsymbol u}\rVert_2=1$。
+
+若 $\lVert\boldsymbol f_{\perp}\rVert$ 足够大，将其归一化，并与在当前 pitch、roll 下的零
+yaw 参考方向比较。几何上，$\boldsymbol f_{\perp}$ 是前臂方向在大臂法平面内的投影，
+它确定了“肩--肘--腕”平面绕大臂纵轴的朝向。设零 yaw 参考方向投影并归一化后为
+$\boldsymbol f_{0,\perp}$，则
+\begin{equation}
+  q_y=\operatorname{atan2}
+  \left(
+  -{}^{B}\hat{\boldsymbol u}^{\mathrm T}
+  (\boldsymbol f_{0,\perp}\times\boldsymbol f_{\perp}),
+  \boldsymbol f_{0,\perp}^{\mathrm T}\boldsymbol f_{\perp}
+  \right).
+  \label{eq:ch4_shoulder_yaw_inverse}
+\end{equation}
+
+零 yaw 参考方向由当前 $q_p,q_r$、几何肘角和 $q_y=0$ 的正向模型生成，再按同样方式投影
+和归一化，记为 $\boldsymbol f_{0,\perp}$。令归一化后的实际投影为
+$\hat{\boldsymbol f}_{\perp}$，则两个单位向量均位于法向为
+${}^{B}\hat{\boldsymbol u}$ 的同一平面。它们的夹角满足
+\begin{equation}
+  \cos q_y=\boldsymbol f_{0,\perp}^{\mathrm T}
+  \hat{\boldsymbol f}_{\perp},
+  \qquad
+  \sin q_y=-{}^B\hat{\boldsymbol u}^{\mathrm T}
+  (\boldsymbol f_{0,\perp}\times\hat{\boldsymbol f}_{\perp}).
+  \label{eq:ch4_yaw_sine_cosine}
+\end{equation}
+点积给出无符号余弦；叉积方向垂直于两向量所在平面，再与大臂轴点乘便得到带符号正弦。
+负号用于匹配本文 G1 肩 yaw 的正方向。将正弦、余弦同时送入
+$\operatorname{atan2}(\sin q_y,\cos q_y)$，即可保留四个象限并得到
+式~\eqref{eq:ch4_shoulder_yaw_inverse}。原式直接使用未归一化的
+$\boldsymbol f_{\perp}$ 也不改变结果，因为正弦项和余弦项同时乘以同一个正尺度，
+$\operatorname{atan2}$ 对这种共同尺度不敏感；但实现仍检查投影长度，防止接近零时放大噪声。
+
+\begin{figure}[htbp]
+  \centering
+  \fbox{\parbox{0.92\linewidth}{\centering
+    左图：在垂直于大臂方向 ${}^{B}\hat{\boldsymbol u}$ 的平面内，画出前臂投影
+    $\boldsymbol f_{\perp}$、零 yaw 参考 $\boldsymbol f_{0,\perp}$ 和有符号角 $q_y$；
+    右图：对比弯肘时投影较长、yaw 与 wrist 可分辨，以及直臂时投影趋近零、两种轴向旋转
+    耦合的情形。}}
+  \caption{肩部 yaw 的平面投影求解及直臂不可观测性（待替换为正式绘图）}
+  \label{fig:ch4_yaw_projection_observability}
+\end{figure}
+
+与 pitch 相同，yaw 也展开到最接近上一帧的等价角。由于旋转 $q_y$ 与
+$q_y+2k\pi$（$k\in\mathbb Z$）表示同一姿态，展开只选择最连续的数值分支，并不改变物理
+旋转。
+
+\subsection{前臂旋前/旋后}
+\label{subsec:ch4_forearm_pronation_supination}
+
+系统使用与两条测量方向（大臂单位方向 ${}^{B}\hat{\boldsymbol u}$ 和前臂单位方向
+${}^{B}\hat{\boldsymbol f}$）直接一致的几何肘角 $q_{e,g}$，构造尚未加入前臂旋前/旋后的
+理论前臂旋转
+\begin{equation}
+  {}^{B}\boldsymbol R_{E,g}=
+  \boldsymbol R_y(q_p)\boldsymbol R_x(q_r)
+  \boldsymbol R_z(q_y)\boldsymbol R_y(q_{e,g}).
+  \label{eq:ch4_forearm_rotation_without_wrist}
+\end{equation}
+该式是前述运动学链的直接展开：最右侧 $\boldsymbol R_y(q_{e,g})$ 表示肘部伸展，随后
+$\boldsymbol R_z(q_y)$、$\boldsymbol R_x(q_r)$ 和 $\boldsymbol R_y(q_p)$ 依次表示肩 yaw、
+roll 和 pitch。四个矩阵必须相乘，是因为前臂姿态同时受到沿运动链上游的肩部三个旋转和
+肘部一个旋转影响。“尚未加入转掌”是指式中还没有绕前臂局部 $+x$ 轴的
+$\boldsymbol R_x(q_w)$；它不是假设操作者一定没有转掌，而是先建立一个用于比较的基准姿态。
+当前接收器在人体标准坐标系中的旋转为
+\begin{equation}
+  {}^{B}\boldsymbol R_F=
+  \boldsymbol A_t\,{}^{T}\boldsymbol R_F.
+  \label{eq:ch4_forearm_sensor_body_rotation}
+\end{equation}
+${}^{T}\boldsymbol R_F$ 把前臂接收器局部向量表达为发射器坐标；左乘本次安装标定得到的
+$\boldsymbol A_t$，便把同一向量继续表达为人体坐标。因此
+${}^{B}\boldsymbol R_F$ 是当前实测接收器姿态在人体标准坐标系下的表示，而不是新的传感器
+测量。
+去除理论前臂旋转和固定安装旋转后，残余旋转为
+\begin{equation}
+  \boldsymbol R_{res}=
+  ({}^{B}\boldsymbol R_{E,g})^{\mathrm T}
+  {}^{B}\boldsymbol R_F\boldsymbol R_m^{\mathrm T}.
+  \label{eq:ch4_wrist_residual_rotation}
+\end{equation}
+
+上述三式按“预测---观测---求残差”的顺序工作。理论前臂旋转
+${}^{B}\boldsymbol R_{E,g}$ 是由已估计肩、肘变量生成的、未加入转掌的基准姿态；固定安装
+旋转 $\boldsymbol R_m$ 是在 DOWN 参考姿势中标定的接收器相对前臂模型坐标系的恒定朝向。
+观测模型为
+\begin{equation}
+  {}^{B}\boldsymbol R_F
+  \approx{}^{B}\boldsymbol R_{E,g}
+  \boldsymbol R_x(q_w)\boldsymbol R_m.
+  \label{eq:ch4_forearm_sensor_attitude_model}
+\end{equation}
+该乘积按从右到左的坐标链解释：先考虑接收器相对前臂的固定安装角，再施加前臂局部
+$x$ 轴转掌，最后由肩、肘把整个前臂带到人体坐标系。它不是额外计算出的另一种接收器姿态，
+而是把实测姿态分解为“肩肘基准姿态、转掌、固定安装”三部分的生成模型。
+
+将式~\eqref{eq:ch4_forearm_sensor_attitude_model} 代入
+式~\eqref{eq:ch4_wrist_residual_rotation}，并利用旋转矩阵的逆等于转置，可得
+\begin{align}
+\boldsymbol R_{res}
+&=({}^{B}\boldsymbol R_{E,g})^{\mathrm T}
+\left({}^{B}\boldsymbol R_{E,g}\boldsymbol R_x(q_w)\boldsymbol R_m\right)
+\boldsymbol R_m^{\mathrm T}\nonumber\\
+&=\underbrace{({}^{B}\boldsymbol R_{E,g})^{\mathrm T}
+{}^{B}\boldsymbol R_{E,g}}_{\boldsymbol I}
+\boldsymbol R_x(q_w)
+\underbrace{\boldsymbol R_m\boldsymbol R_m^{\mathrm T}}_{\boldsymbol I}
+=\boldsymbol R_x(q_w).
+\label{eq:ch4_wrist_residual_derivation}
+\end{align}
+这说明左乘理论姿态的转置会消去位于乘积左侧的肩肘旋转，右乘安装旋转的转置会消去位于
+乘积右侧的固定安装角；理想剩余量正是绕前臂局部轴的转掌旋转。实际数据中还会残留小幅
+方向误差，所以使用近似号并进一步提取 twist。本文沿用
+机器人关节名将该量称为 wrist roll，但其人体意义是前臂旋前/旋后，并非手腕屈伸。
+
+理想情况下，$\boldsymbol R_{res}$ 仅包含绕前臂局部 $+x$ 轴的旋转。为抑制小幅残余 swing
+误差，系统将 $\boldsymbol R_{res}$ 转为四元数
+$\boldsymbol q_{res}=[r_0,r_x,r_y,r_z]^{\mathrm T}$，只保留向量部分在 $+x$ 轴上的投影，
+得到
+\begin{equation}
+  q_w=\operatorname{wrap}_{[-\pi,\pi)}
+  \left(2\operatorname{atan2}(r_x,r_0)\right).
+  \label{eq:ch4_wrist_twist_angle}
+\end{equation}
+纯绕 $+x$ 轴旋转 $q_w$ 的单位四元数为
+$[\cos(q_w/2),\sin(q_w/2),0,0]^{\mathrm T}$。因此在理想情况下
+$r_0=\cos(q_w/2)$、$r_x=\sin(q_w/2)$，从而
+$\operatorname{atan2}(r_x,r_0)=q_w/2$；乘以 2 即恢复完整转角。实际残差包含小幅 swing
+时，只取向量部沿 $x$ 轴的分量 $r_x$，相当于保留该轴上的 twist。最后的
+$\operatorname{wrap}_{[-\pi,\pi)}$ 通过加减 $2\pi$ 把结果映射到规定主值区间。
+然后将结果展开到上一帧附近，以维持时间连续性。这一过程等价于围绕前臂纵轴的
+swing--twist 分解：swing 改变纵轴指向，twist 则绕该纵轴旋转；只保留 $r_x$ 相当于提取
+局部 $+x$ 轴上的 twist 分量。此类分解常用于把三维关节旋转分离为摆动和轴向扭转
+~\cite{murthy2019joint}。结果展开的原因与 yaw 相同：四元数给出的主角位于有限区间，相邻
+帧若跨过 $\pm\pi$ 会在数值上跳变约 $2\pi$，选择离上一帧最近的等价角可保持连续。
+wrist 提取完成后，系统才将 $q_{e,g}$ 修正为最终输出 $q_e$；因此，
+肘角的经验增益和零偏不会被误解释为额外的前臂轴向旋转。
+
+\section{不可观测区域与稳健性处理}
+\label{sec:ch4_observability_robustness}
+
+\subsection{直臂状态下 yaw 与 wrist 的耦合}
+\label{subsec:ch4_yaw_wrist_unobservable}
+
+当肘部接近完全伸直时，大臂和前臂方向近似共线，
+$\lVert\boldsymbol f_{\perp}\rVert\rightarrow0$。此时，仅凭两个肢段方向无法区分“肩部
+绕大臂轴旋转”和“前臂自身旋转”；同一物理姿态可以对应多组 $(q_y,q_w)$。这是测量模型
+的几何不可观测性，而不是数值求解精度不足。
+
+原因是直臂时肩 yaw 轴与前臂 twist 轴近似重合，末端姿态主要取决于二者的组合量。对任意
+小角度 $\delta$，参数对
+\begin{equation}
+  (q_y,q_w)\sim(q_y+\delta,q_w-\delta)
+  \label{eq:ch4_yaw_wrist_equivalent_pairs}
+\end{equation}
+可产生相同或近似相同的总轴向旋转，因而无法由当前两接收器数据唯一判断该旋转应归属于
+肩部还是前臂。
+直臂时两旋转轴重合，可把相应旋转近似写成同一轴上的
+$\boldsymbol R_a(q_y)\boldsymbol R_a(q_w)=\boldsymbol R_a(q_y+q_w)$。替换后总角仍为
+$(q_y+\delta)+(q_w-\delta)=q_y+q_w$，所以观测姿态不变；这就是等价关系
+式~\eqref{eq:ch4_yaw_wrist_equivalent_pairs} 的来源。
+弯肘后两条旋转轴不再共线，图
+~\ref{fig:ch4_yaw_projection_observability} 所示投影重新出现，两个变量才恢复可分辨性。
+
+系统定义
+\begin{equation}
+  o_y=\lVert\boldsymbol f_{\perp}\rVert_2
+  \label{eq:ch4_yaw_observability}
+\end{equation}
+为 yaw 可观测度。它衡量前臂方向在大臂法平面内还剩多少长度；长度越大，肘平面朝向越
+明确。由于 $\boldsymbol u$ 和 $\boldsymbol f$ 均为单位向量，且
+$\boldsymbol u^{\mathrm T}\boldsymbol f=\sin q_{e,g}$，可进一步得到
+\begin{equation}
+  o_y=\sqrt{1-(\boldsymbol u^{\mathrm T}\boldsymbol f)^2}
+  =|\cos q_{e,g}|.
+  \label{eq:ch4_yaw_observability_elbow_relation}
+\end{equation}
+令 $c=\boldsymbol u^{\mathrm T}\boldsymbol f$，由
+$\boldsymbol f_{\perp}=\boldsymbol f-c\boldsymbol u$ 可得
+\begin{align}
+\lVert\boldsymbol f_{\perp}\rVert_2^2
+&=(\boldsymbol f-c\boldsymbol u)^{\mathrm T}
+  (\boldsymbol f-c\boldsymbol u)\nonumber\\
+&=\underbrace{\boldsymbol f^{\mathrm T}\boldsymbol f}_{1}
+-2c\underbrace{\boldsymbol u^{\mathrm T}\boldsymbol f}_{c}
++c^2\underbrace{\boldsymbol u^{\mathrm T}\boldsymbol u}_{1}
+=1-c^2.
+\label{eq:ch4_yaw_observability_expanded}
+\end{align}
+再代入 $c=\sin q_{e,g}$，有
+$o_y=\sqrt{1-\sin^2q_{e,g}}=|\cos q_{e,g}|$，即得到
+式~\eqref{eq:ch4_yaw_observability_elbow_relation}。
+因此，这一退化不是经验上偶然出现的数值问题，而是由五自由度模型的几何结构直接决定。
+弯肘约 $90^\circ$ 时 $q_{e,g}\approx0$、$o_y\approx1$，肘平面方向清晰；手臂趋于伸直时
+$q_{e,g}\rightarrow\pi/2$、$o_y\rightarrow0$，肩 yaw 轴与前臂 twist 轴趋于重合，测量
+中只能保留两者的组合旋转而不能唯一分离。
+
+当 $o_y<0.90$ 时，保持最后一次可靠的 $q_y$ 和 $q_w$，避免把微小方向
+噪声放大为几十度的轴向旋转。由于本模型中 $o_y$ 随肘部伸直而下降，该阈值会在完全伸直
+之前提前冻结轴向角。系统恢复到明显弯肘姿态后，再继续更新 yaw 和 wrist。
+
+因此，直臂前举和直臂侧举可以用于评价大臂方向及肘角，但不适合
+把直臂主动转掌作为 wrist 精度的主要证据。wrist 单关节实验应保持肘部弯曲约 $60^\circ$
+至 $90^\circ$，使肩部轴向旋转和前臂旋转保持可分辨。
+
+\subsection{周期角展开与时间连续性}
+\label{subsec:ch4_temporal_conditioning}
+
+肩部 yaw 和 wrist roll 首先展开到最接近上一帧的 $2\pi$ 等价分支。反三角函数
+通常只返回 $[-\pi,\pi)$ 内的主值，因此真实角度从 $+\pi$ 连续增加时，下一帧数值会变成
+接近 $-\pi$；两帧物理上很接近，数值却相差近 $2\pi$。角展开在
+$\theta+2k\pi$ 的等价集合中选择最接近上一帧的分支，从而避免该边界产生整周跳变。侧举
+奇异区和直臂不可观测区的内部状态也只在满足带滞回的
+重新观测条件后更新，防止临界点附近反复切换。
+
+\subsection{无效数据与看门狗}
+\label{subsec:ch4_invalid_data_watchdog}
+
+在线估计过程中，以下情况不会产生新的关节目标：
+\begin{itemize}
+  \item 接收器数据陈旧或双流时间差过大；
+  \item 原始四元数模长异常；
+  \item 两个话题的坐标系标识不一致；
+  \item 大臂仿射位置模型误差超过 $50\,\mathrm{mm}$；
+  \item 标定矩阵无效或当前方向向量接近零。
+\end{itemize}
+
+“看门狗”是监测数据或程序是否在规定时间内持续更新的超时机制。若连续
+$0.25\,\mathrm{s}$ 没有新的有效同步数据对，重定向节点发出看门狗警告并停止更新
+目标。真机桥还具有独立的 UDP 目标超时和控制权释放机制。因此，采集层、重定向层与执行
+层分别检查数据新鲜度，避免单点故障持续驱动机器人。
+
+\section{算法流程与实现}
+\label{sec:ch4_algorithm_implementation}
+
+一次完整在线估计可归纳为算法 4-1。
+
+\begin{quote}
+\textbf{算法 4-1：双电磁接收器人体左臂姿态估计}
+
+\textbf{输入：}同步接收器位姿
+$({}^{T}\boldsymbol p_U,{}^{T}\boldsymbol R_U,
+{}^{T}\boldsymbol p_F,{}^{T}\boldsymbol R_F)$，当次安装标定参数，上一帧角度。
+
+\textbf{输出：}五自由度人体手臂估计
+$\hat{\boldsymbol q}_h=[q_p,q_r,q_y,q_e,q_w]^{\mathrm T}$。
+
+\begin{enumerate}[label=\arabic*.]
+  \item 检查数据新鲜度、双流时间差、四元数模长和共同时间戳；
+  \item 根据当次标定选择原始或转置旋转约定；
+  \item 用大臂接收器位置和仿射椭球模型计算 ${}^{B}\hat{\boldsymbol u}$，并检查模型误差；
+  \item 用前臂方向对齐矩阵和局部方向轴计算 ${}^{B}\hat{\boldsymbol f}$；
+  \item 根据 ${}^{B}\hat{\boldsymbol u}$ 计算 pitch 和 roll，并处理侧举奇异区；
+  \item 根据两条肢段方向的内积计算几何肘角 $q_{e,g}$；
+  \item 计算 yaw 可观测度；可观测时求解 yaw，否则保持上一帧 yaw；
+  \item 使用 $q_{e,g}$ 去除肩部、肘部和接收器固定安装旋转，提取 wrist twist；yaw
+        不可观测时同时保持上一帧 wrist；
+  \item 对 $q_{e,g}$ 应用本次安装的增益和零偏，得到最终肘部输出 $q_e$；
+  \item 将周期角展开到上一帧附近，输出五自由度人体估计；
+  \item 记录原始方向、可观测度、原始角、修正角和质量指标，用于离线评价。
+\end{enumerate}
+\end{quote}
+
+实现中，双接收器采集、标定和在线估计分别由 \texttt{dual\_em\_tracker\_node}、
+\texttt{dual\_calibration\_node} 和 \texttt{dual\_retargeting\_node} 完成。纯几何运算被
+独立放置在 \texttt{retargeting\_kinematics.py} 和
+\texttt{dual\_retargeting\_kinematics.py} 两个无 ROS 依赖的运动学模块中，便于通过单元
+测试验证坐标变换、奇异区分支和角度连续性。每轮运行结束时，系统将全频率诊断数据保存为
+NPZ（NumPy compressed archive，NumPy 压缩数组归档）文件。该格式可在一个压缩文件中按
+名称保存多个同长度数组，便于保持时间序列字段之间的一一对应。记录内容包括接收器原始位姿、人体
+肢段方向、五个原始关节角、肘角修正前后数值、pitch/yaw 可观测度以及最终命令。这些数据
+为第6章实验设计和第7章结果分析提供统一的数据来源。
+
+\section{本章小结}
+\label{sec:ch4_summary}
+
+本章提出并实现了面向重复佩戴的双电磁接收器人体左臂估计方法。该方法没有假设传感器在
+每次佩戴后保持相同朝向，而是通过静态质量检查、接收器身份检查、独立前臂旋转轴动作和
+七个参考姿势，重新辨识当前安装的坐标对齐、肢段方向轴、大臂位置模型以及肘角修正参数。
+
+本章进一步说明了测量信息与模型自由度之间的关系：大臂单位方向提供两个独立自由度，前臂
+完整姿态提供三个独立自由度，从而在一般姿态下支持五自由度状态的逐级几何求解。这五个量
+是与 G1 关节语义一致的模型广义坐标，而非完整人体上肢的解剖学真值。
+
+为降低软组织和绑带运动对大臂姿态测量的影响，系统使用仿射位置--方向模型恢复大臂方向；
+该模型在几何上把单位方向球面映射为安装相关的椭球轨迹，但并不假设人体肩关节本身为椭球。
+前臂方向与旋前/旋后使用相互独立的轴和对齐参数。姿态估计期间，系统从两个肢段方向计算肩部
+pitch、roll、yaw 和几何肘角，通过残余旋转的 swing--twist 分解得到 wrist roll，再将
+安装级增益和零偏作用于最终肘部输出。针对侧举
+时 pitch 退化和直臂时 yaw/wrist 耦合，本章分别设计了带滞回的标准分支和最后可靠值保持
+策略。最后，标定质量门槛、同步检查、位置模型误差和看门狗共同阻止低质量数据进入后续
+控制链。
+
+下一章将在本章输出的五自由度人体动作基础上，介绍 G1 关节目标生成、关节和速度限制、
+躯干碰撞保护以及真机 Arm SDK 安全桥。
+

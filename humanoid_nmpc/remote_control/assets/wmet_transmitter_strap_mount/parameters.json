@@ -1,0 +1,102 @@
+{
+  "units": "mm",
+  "model": "stepped WEMT transmitter chest-strap mount",
+  "generator": "orthogonal watertight fallback",
+  "step_representation": "faceted BREP without parametric feature history",
+  "measurement_assumption": {
+    "overall": "76 x 39 mm flat-bottom enclosure",
+    "low_section": "45 mm long x 22 mm high",
+    "tall_section": "31 mm long x 32 mm high",
+    "switch": "on the +X insertion side; approximately 1 mm proud"
+  },
+  "coordinate_convention": {
+    "+Y": "31 mm tall end",
+    "-Y": "45 mm low end",
+    "+X": "switch-side insertion/removal opening",
+    "-X": "closed stepped side",
+    "Z=0": "body-facing base surface placed on print bed",
+    "+Z": "outward from torso through transmitter"
+  },
+  "parameters": {
+    "transmitter_length": 76.0,
+    "transmitter_width": 39.0,
+    "low_height": 22.0,
+    "tall_height": 32.0,
+    "tall_length": 31.0,
+    "base_width": 76.0,
+    "base_length": 90.0,
+    "base_thickness": 3.0,
+    "base_corner_radius": 4.0,
+    "side_clearance": 0.45,
+    "end_clearance": 0.4,
+    "height_clearance": 0.6,
+    "wall_thickness": 2.4,
+    "lip_overhang": 1.5,
+    "lip_thickness": 2.0,
+    "strap_width": 25.0,
+    "strap_slot_length": 27.0,
+    "strap_slot_width": 4.0,
+    "strap_slot_x": 32.0,
+    "strap_slot_y": 22.5,
+    "retaining_pin_diameter": 2.1,
+    "retaining_pin_height_from_device_bottom": 14.0,
+    "recommended_foam_thickness": 3.0,
+    "coupon_width": 24.0,
+    "coupon_extra_length": 5.0
+  },
+  "derived": {
+    "inner_width": 39.9,
+    "inner_length": 76.8,
+    "outer_channel_width": 44.699999999999996,
+    "outer_channel_length": 81.6,
+    "device_bottom_z": 3.0,
+    "low_top_z": 25.0,
+    "tall_top_z": 35.0,
+    "low_lip_under_z": 25.6,
+    "tall_lip_under_z": 35.6,
+    "low_channel_top_z": 27.6,
+    "tall_channel_top_z": 37.6,
+    "low_length": 45.0,
+    "transition_y": 7.0,
+    "closed_inner_x": -19.95,
+    "closed_outer_x": -22.349999999999998,
+    "open_inner_x": 19.95,
+    "open_outer_x": 22.349999999999998,
+    "low_inner_y": -38.4,
+    "low_outer_y": -40.8,
+    "tall_inner_y": 38.4,
+    "tall_outer_y": 40.8,
+    "pin_x": 21.0,
+    "pin_z": 17.0
+  },
+  "overall": {
+    "printed_width": 76.0,
+    "printed_length": 90.0,
+    "printed_height": 37.6,
+    "height_with_uncompressed_foam": 40.6,
+    "recommended_filament_gate_length": 86.6
+  },
+  "mesh_validation": {
+    "mount": {
+      "triangles": 2468,
+      "edges": 3702,
+      "signed_volume_mm3": 31323.495999999956,
+      "nonmanifold_edges": 0
+    },
+    "coupon": {
+      "triangles": 124,
+      "edges": 186,
+      "signed_volume_mm3": 9789.119999999995,
+      "nonmanifold_edges": 0
+    }
+  },
+  "printing": {
+    "recommended_material": "PETG",
+    "prototype_material": "PLA",
+    "layer_height": 0.2,
+    "perimeters": 4,
+    "infill_percent": "30-40",
+    "orientation": "flat body-facing base surface on build plate",
+    "supports": "none expected; inspect gate-tunnel bridging"
+  }
+}

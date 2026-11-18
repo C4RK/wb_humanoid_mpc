@@ -1,0 +1,29 @@
+% 图 3.3 硬件与佩戴实物。需要：\usepackage{graphicx,subcaption}
+% 照片文件放好后自动替换占位框：
+%   figures/ch3_wearing.jpg   操作者佩戴全身照（标出发射器与两个接收器）
+%   figures/ch3_g1_robot.jpg  G1 站立实物照
+\providecommand{\chThreePhoto}[3]{%
+  \IfFileExists{#1}%
+    {\includegraphics[width=\linewidth,height=#2,keepaspectratio]{#1}}%
+    {\fbox{\parbox[c][#2][c]{0.92\linewidth}{\centering\footnotesize #3}}}}
+\begin{subfigure}[b]{0.34\linewidth}
+  \centering
+  \chThreePhoto{figures/ch3_wearing.jpg}{6.2cm}{待放入照片\\\texttt{figures/ch3\_wearing.jpg}\\[0.4em]
+    操作者佩戴全身照，标出胸部发射器、大臂接收器（左肘上方）与前臂接收器（左腕上方）}
+  \caption{操作者佩戴}
+  \label{fig:ch3_hw_wearing}
+\end{subfigure}\hfill
+\begin{subfigure}[b]{0.30\linewidth}
+  \centering
+  \includegraphics[width=\linewidth]{figures/ch3_receiver_mount.pdf}\\[0.3em]
+  \includegraphics[width=\linewidth]{figures/ch3_transmitter_mount.pdf}
+  \caption{接收器与发射器固定件}
+  \label{fig:ch3_hw_mounts}
+\end{subfigure}\hfill
+\begin{subfigure}[b]{0.30\linewidth}
+  \centering
+  \chThreePhoto{figures/ch3_g1_robot.jpg}{6.2cm}{待放入照片\\\texttt{figures/ch3\_g1\_robot.jpg}\\[0.4em]
+    Unitree G1（23 自由度）站立实物照}
+  \caption{Unitree G1}
+  \label{fig:ch3_hw_g1}
+\end{subfigure}

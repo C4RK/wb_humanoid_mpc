@@ -1,0 +1,51 @@
+% 图：安装级自适应标定流程（TikZ）。
+\begin{tikzpicture}[
+  font=\small,
+  >={Stealth[length=2.2mm]},
+  stepbox/.style={draw=blue!55!black, rounded corners=2pt, fill=blue!7, align=center,
+               minimum width=5.6cm, minimum height=0.95cm},
+  fail/.style={draw=red!55!black, rounded corners=2pt, fill=red!6, align=center,
+               minimum width=3.6cm, minimum height=0.8cm, font=\footnotesize},
+  outcome/.style={rounded corners=2pt, align=center, minimum width=3.7cm,
+              minimum height=1.05cm, font=\footnotesize},
+  flow/.style={->, thick, black!75},
+  bad/.style={->, thick, red!60!black},
+  cond/.style={font=\scriptsize, fill=white, inner sep=1pt, align=center},
+]
+  \node[stepbox] (s1) at (0,0)
+       {\textbf{1. 静态质量检查}\\自然站立 $4\,\mathrm s$，位置/姿态 RMS};
+  \node[stepbox, below=0.6cm of s1] (s2)
+       {\textbf{2. 接收器身份检查}\\屈伸肘部、转动前臂};
+  \node[stepbox, below=0.6cm of s2] (s3)
+       {\textbf{3. 前臂旋转轴辨识}\\大臂竖直、弯肘 $90^\circ$，仅旋前/旋后};
+  \node[stepbox, below=0.6cm of s3] (s4)
+       {\textbf{4. 七姿势采集}\\每个姿势重建 3 次，每次保持 $2\,\mathrm s$};
+  \node[stepbox, below=0.6cm of s4] (s5)
+       {\textbf{5. 参数拟合}\\仿射位置模型、前臂方向与对齐、肘角修正};
+  \node[stepbox, below=0.6cm of s5] (s6)
+       {\textbf{6. 质量门槛检查}（表~\ref{tab:ch4_quality_gates}）};
+
+  \foreach \a/\b in {s1/s2, s2/s3, s3/s4, s4/s5, s5/s6} \draw[flow] (\a) -- (\b);
+
+  % ---- 失败分支（右侧）
+  \node[fail, right=2.1cm of s1] (f1) {警告：检查绑带、金属\\与跟踪距离；确认后继续};
+  \node[fail, right=2.1cm of s2] (f2) {停止，不保存\\检查接收器身份与安装};
+  \node[fail, right=2.1cm of s3] (f3) {重做旋前/旋后\\（最多 3 次）};
+  \node[fail, right=2.1cm of s4] (f4) {只重采当前姿势\\已通过姿势保留};
+
+  \draw[bad] (s1) -- node[cond, above] {RMS $>3\,\mathrm{mm}$\\或 $>3^\circ$} (f1);
+  \draw[bad] (s2) -- node[cond, above] {前臂变化未明显\\大于大臂} (f2);
+  \draw[bad] (s3) -- node[cond, above] {范围 $<55^\circ$ 或\\RMS $>15^\circ$} (f3);
+  \draw[bad] (s4) -- node[cond, above] {重复差异\\$>15^\circ$} (f4);
+
+  % ---- 三种结果
+  \node[outcome, draw=orange!70!black, fill=orange!10, below=1.0cm of s6] (o2)
+       {\textbf{保存，仅 dry-run}\\前臂方向误差 $20^\circ$--$25^\circ$};
+  \node[outcome, draw=red!55!black, fill=red!8, left=0.35cm of o2] (o1)
+       {\textbf{拒绝保存}\\任一硬限制不通过};
+  \node[outcome, draw=green!45!black, fill=green!10, right=0.35cm of o2] (o3)
+       {\textbf{保存，真机候选}\\全部门槛通过};
+  \draw[flow] (s6.south) -- ++(0,-0.45) -| (o1.north);
+  \draw[flow] (s6.south) -- (o2.north);
+  \draw[flow] (s6.south) -- ++(0,-0.45) -| (o3.north);
+\end{tikzpicture}

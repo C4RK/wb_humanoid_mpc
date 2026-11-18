@@ -1,4 +1,4 @@
-% 中文论文第2--7章及参考文献的 Overleaf 独立预览入口。
+% 中文论文第1--6章及参考文献的 Overleaf 独立预览入口。
 % Overleaf: Menu -> Settings -> Compiler -> XeLaTeX
 \documentclass[UTF8,12pt,openany]{ctexbook}
 
@@ -9,6 +9,16 @@
 \usepackage{tabularx}
 \usepackage{enumitem}
 \usepackage{graphicx}
+\usepackage{subcaption}
+\usepackage{algorithm}
+\usepackage{algpseudocode}
+\floatname{algorithm}{算法}
+\makeatletter\@addtoreset{algorithm}{chapter}\makeatother
+\renewcommand{\thealgorithm}{\thechapter.\arabic{algorithm}}
+\renewcommand{\algorithmicrequire}{\textbf{输入：}}
+\renewcommand{\algorithmicensure}{\textbf{输出：}}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,fit,backgrounds,calc,shapes.misc}
 \usepackage[hidelinks]{hyperref}
 
 \setlength{\parindent}{2em}
@@ -20,12 +30,15 @@
 \tableofcontents
 
 \mainmatter
+\input{thesis_chapter1_draft_zh.tex}
 \input{thesis_chapter2_draft_zh.tex}
 \input{thesis_chapter3_draft_zh.tex}
 \input{thesis_chapter4_draft_zh.tex}
 \input{thesis_chapter5_draft_zh.tex}
 \input{thesis_chapter6_draft_zh.tex}
-\input{thesis_chapter7_draft_zh.tex}
+
+\appendix
+\input{thesis_appendix_zh.tex}
 
 \backmatter
 \bibliographystyle{unsrt}

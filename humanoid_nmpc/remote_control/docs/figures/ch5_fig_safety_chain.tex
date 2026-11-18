@@ -1,0 +1,44 @@
+% Figure: layered safety chain from the human 5-DOF estimate to the G1 left arm (TikZ, English).
+% Equation numbers are resolved with \eqref, so the figure stays consistent with the text.
+\begin{tikzpicture}[
+  font=\footnotesize,
+  >={Stealth[length=1.8mm]},
+  stage/.style={draw=black!60, rounded corners=1.5pt, fill=#1, align=center,
+                text width=3.7cm, minimum height=1.0cm, inner sep=2pt,
+                font=\footnotesize\linespread{1.0}\selectfont,
+                execute at begin node={\hyphenpenalty=10000}},
+  stage/.default=blue!6,
+  exit/.style={font=\scriptsize, text=red!60!black, align=left, anchor=west},
+  flow/.style={->, thick, black!70},
+  bad/.style={->, red!60!black},
+  zone/.style={draw=#1, dashed, rounded corners=4pt, inner sep=5pt},
+]
+  % ---- ROS 2 side (container)
+  \node[stage=black!4] (in) {\textbf{Human estimate} $\hat{\boldsymbol q}_h$\\(Chapter 4)};
+  \node[stage, below=0.45cm of in] (lim) {\textbf{URDF limits}\\Eq.~\eqref{eq:ch5_urdf_clipping}};
+  \node[stage, below=0.45cm of lim] (flt) {\textbf{Low-pass + rate limit}\\Eqs.~\eqref{eq:ch5_upstream_filter}--\eqref{eq:ch5_upstream_rate_limit}};
+  \node[stage, below=0.45cm of flt] (col) {\textbf{Torso collision projection}\\Eq.~\eqref{eq:ch5_roll_collision_projection}, $d_{\min}=25$ mm};
+  \node[stage=black!4, below=0.45cm of col] (udp) {\textbf{UDP} 127.0.0.1\\packet checks, Eq.~\eqref{eq:ch5_udp_packet}};
+
+  % ---- host side (bridge)
+  \node[stage=green!8, right=2.6cm of in] (map) {\textbf{Relative / absolute map}\\Eqs.~\eqref{eq:ch5_relative_mapping}, \eqref{eq:ch5_absolute_mapping}};
+  \node[stage=green!8, below=0.45cm of map] (env) {\textbf{Take-over envelope}\\Eq.~\eqref{eq:ch5_takeover_envelope_clip}};
+  \node[stage=green!8, below=0.45cm of env] (rate) {\textbf{Command rate limit}\\Eq.~\eqref{eq:ch5_bridge_rate_limit}, 5 or 8$^\circ$/s};
+  \node[stage=green!8, below=0.45cm of rate] (lag) {\textbf{LAG-GUARD}\\Eq.~\eqref{eq:ch5_soft_tracking_threshold}};
+  \node[stage=black!10, below=0.45cm of lag] (sdk) {\textbf{Arm SDK} PD + feed-forward\\$\to$ G1 left arm};
+
+  \foreach \a/\b in {in/lim, lim/flt, flt/col, col/udp, map/env, env/rate, rate/lag, lag/sdk}
+    \draw[flow] (\a) -- (\b);
+  \draw[flow] (udp.east) -- ++(0.55,0) |- (map.west);
+
+  % ---- exits
+  \draw[bad] (in.west) -- ++(-0.35,0) node[exit, anchor=east, align=right] {invalid\\frame:\\drop};
+  \draw[bad] (col.west) -- ++(-0.35,0) node[exit, anchor=east, align=right] {no safe roll:\\hold last safe\\or drop};
+  \draw[bad] (lag.east) -- ++(0.35,0) node[exit] {$|e_i|\ge5^\circ$:\\release};
+  \draw[bad] (map.east) -- ++(0.35,0) node[exit] {stale target,\\tilt, speed:\\release};
+
+  \begin{scope}[on background layer]
+    \node[zone=blue!55!black, fit=(in)(udp), label={[font=\scriptsize, text=blue!50!black]above:ROS 2 (Docker)}] {};
+    \node[zone=green!45!black, fit=(map)(sdk), label={[font=\scriptsize, text=green!35!black]above:Host safety bridge, 50 Hz}] {};
+  \end{scope}
+\end{tikzpicture}

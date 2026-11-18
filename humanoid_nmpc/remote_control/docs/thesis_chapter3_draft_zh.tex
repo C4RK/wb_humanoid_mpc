@@ -5,14 +5,7 @@
 \chapter{系统总体设计}
 \label{chap:system_design_modeling}
 
-\begin{quote}
-\itshape
-写作说明：本章只说明研究对象、系统组成、数据流和功能边界，不提前展开第4章的姿态估计
-算法，也不重复第5章的真机安全策略。本文的真机站立和平衡由 Unitree G1 官方 FSM 500
-提供，本研究负责人体左臂测量、五自由度估计和受限手臂目标生成。
-\end{quote}
-
-\section{研究目标与系统边界}
+\section{研究目标、系统边界与总体架构}
 \label{sec:ch3_objectives}
 
 \subsection{研究目标}
@@ -22,54 +15,80 @@
 躯干上的电磁发射器，以及分别固定在左大臂和左前臂上的两个接收器。系统由两路接收器位姿
 估计人体左臂五自由度运动，并把估计结果转换为 G1 左臂能够安全执行的关节目标。
 
-设时刻 $k$ 的传感器输入为
+记 $\{T\}$、$\{U\}$ 和 $\{F\}$ 分别为电磁发射器、大臂接收器和前臂接收器坐标系。
+离散采样时刻 $k$ 的传感器输入为
 \begin{equation}
   \boldsymbol y_k=
   \left\{{}^{T}\boldsymbol p_{U,k},{}^{T}\boldsymbol R_{U,k},
   {}^{T}\boldsymbol p_{F,k},{}^{T}\boldsymbol R_{F,k}\right\},
   \label{eq:ch3_sensor_input}
 \end{equation}
-人体状态输出为
+其中，${}^{T}\boldsymbol p_{U,k}$、${}^{T}\boldsymbol p_{F,k}\in\mathbb R^3$ 分别为大臂和
+前臂接收器原点在发射器坐标系中的位置；
+${}^{T}\boldsymbol R_{U,k}$、${}^{T}\boldsymbol R_{F,k}\in\mathrm{SO}(3)$ 分别为将两个
+接收器局部向量旋转到发射器坐标系的姿态矩阵。左上标表示表达坐标系，右下标中的字母表示
+被描述对象，$k$ 表示离散采样序号。
+
+系统估计的人体状态为
 \begin{equation}
   \hat{\boldsymbol q}_{h,k}=
-  \begin{bmatrix}q_p&q_r&q_y&q_e&q_w\end{bmatrix}^{\mathrm T}.
+  \begin{bmatrix}q_p&q_r&q_y&q_e&q_w\end{bmatrix}^{\mathrm T},
   \label{eq:ch3_human_output}
 \end{equation}
-五个分量依次表示肩部 pitch、shoulder roll、shoulder yaw、肘部伸展量和前臂旋前/旋后。
-估计状态经过机器人关节约束、碰撞保护和真机安全桥后形成最终命令
-$\boldsymbol q_{c,k}$。
+其中，下标 $h$ 表示人体，符号 $\hat{\cdot}$ 表示估计量；五个分量依次表示肩部 pitch、
+肩部 roll、肩部 yaw、肘部伸展量和前臂旋前/旋后角。肘部伸展量以约 $90^\circ$ 屈肘为零位，
+向伸直方向为正，其精确定义见第~\ref{chap:adaptive_calibration_arm_estimation} 章。为简洁起见，
+分量上省略了估计符号和时刻下标 $k$。估计状态经过机器人关节映射、关节约束和碰撞保护后
+形成最终命令 $\boldsymbol q_{c,k}$，其中下标 $c$ 表示发送给执行端的安全命令。
 
 \subsection{系统边界}
 \label{subsec:ch3_scope}
 
-本文只主动控制 G1 左臂五个关节，不控制手指，不恢复完整人体骨架，也不研究机器人行走。
-人体与机器人臂长不同，因此研究目标是保持主要关节动作语义，而不是让两者手部在世界坐标
-中绝对重合。
+本文使用的 G1 为 23 自由度构型，整机自由度包括双腿、腰部和双臂，不包含独立手指自由度。
+本文只主动生成左臂五个关节的目标，不控制其余 18 个关节，不恢复完整人体骨架，也不研究
+机器人行走。实验中使用固定手部结构，故“手掌朝向”只通过前臂和腕部旋转近似表达，不涉及
+手指抓握或手型控制。人体与机器人臂长不同，因此研究目标是保持主要关节动作语义，而不是
+让两者手部在世界坐标中绝对重合。
 
-真机实验中，G1 官方 FSM 500 负责双足站立和平衡；本研究通过 Arm SDK 修改受限的左臂
-参考。论文中的机身姿态和是否踏步只用于监测系统运行状态，不能被解释为本文提出了新的
-全身平衡控制器。
+真机实验中，G1 官方 FSM（Finite State Machine）的 500 模式负责双足站立和
+平衡，该模式是官方的常规运动控制模式，对应本文使用的单腰自由度构型；
+本研究通过 Unitree 的 Arm SDK（Arm Software Development Kit）修改受限
+的左臂关节参考。人体关节与机器人机械轴并非解剖学等价，机器人还具有不同的零位、转轴方向、
+关节范围、惯量和碰撞几何，因此人体估计量必须经过符号与零位映射、连续性调理、关节约束和
+碰撞保护后才能用于真机。
 
-\subsection{设计要求}
-\label{subsec:ch3_design_requirements}
+\subsection{总体架构}
+\label{subsec:ch3_functional_layers}
 
-\begin{table}[htbp]
+系统按信息处理顺序划分为五个功能层：测量层读取两个接收器并形成同步位姿对；标定与人体
+估计层根据本次安装参数恢复肢段方向和五自由度人体状态；重定向与安全层完成关节语义映射、
+限位、限速和碰撞保护；执行层把安全目标送入 MuJoCo 仿真或 G1 真机；评价层分别分析人体
+估计、保护修正和机器人执行误差。总体信息流如图~\ref{fig:ch3_system_architecture} 所示。
+
+\begin{figure}[htbp]
   \centering
-  \caption{动作重定向系统的设计要求}
-  \label{tab:ch3_design_requirements}
-  \begin{tabularx}{\linewidth}{@{}lXX@{}}
-    \toprule
-    编号 & 设计要求 & 工程含义 \\
-    \midrule
-    R1 & 适应重复佩戴 & 重新安装后通过本次标定恢复坐标关系 \\
-    R2 & 表达主要左臂动作 & 输出与 G1 左臂一致的五自由度状态 \\
-    R3 & 满足实时交互 & 以约 $50\,\mathrm{Hz}$ 处理同步位姿并限制陈旧数据 \\
-    R4 & 处理不可观测区域 & 在侧举和直臂退化区域采用可解释策略 \\
-    R5 & 分层限制真机风险 & 分别检查标定、目标、通信和机器人反馈 \\
-    R6 & 支持复现实验 & 保存原始测量、中间变量、命令和编码器反馈 \\
-    \bottomrule
-  \end{tabularx}
-\end{table}
+  \input{figures/ch3_fig_architecture.tex}
+  \caption{系统总体架构与数据流。左列为主数据链及各级信号，右侧虚线连接表示三段相互独立的评价}
+  \label{fig:ch3_system_architecture}
+\end{figure}
+
+上述过程可写为
+\begin{equation}
+  \boldsymbol y_k\xrightarrow{\mathcal E}\hat{\boldsymbol q}_{h,k}
+  \xrightarrow{\mathcal R}\boldsymbol q_{\mathrm{ref},k}
+  \xrightarrow{\mathcal S}\boldsymbol q_{c,k}
+  \xrightarrow{\mathrm{G1}}\boldsymbol q_{\mathrm{act},k},
+  \label{eq:ch3_information_pipeline}
+\end{equation}
+其中，$\mathcal E$ 表示由接收器测量到人体状态的估计过程，$\mathcal R$ 表示人体到机器人
+关节语义的重定向映射，$\mathcal S$ 表示限位、限速和碰撞保护组成的安全映射；
+$\boldsymbol q_{\mathrm{ref},k}$ 是保护前的机器人参考目标（为避免与肩部 roll 角 $q_r$
+混淆，此处不使用下标 $r$），$\boldsymbol q_{c,k}$ 是保护后的安全命令，
+$\boldsymbol q_{\mathrm{act},k}$ 是编码器测得的机器人实际关节角。因而系统评价分为三段：
+以独立参考评价 $\mathcal E$ 的人体估计误差；比较 $\boldsymbol q_{\mathrm{ref},k}$ 与
+$\boldsymbol q_{c,k}$ 评价安全保护对目标的修正；比较 $\boldsymbol q_{c,k}$ 与
+$\boldsymbol q_{\mathrm{act},k}$ 评价真机执行性能。三段误差含义不同，不能用其中一段替代
+另一段。
 
 \section{系统硬件组成}
 \label{sec:ch3_hardware}
@@ -77,93 +96,100 @@ $\boldsymbol q_{c,k}$。
 \subsection{电磁位姿测量系统}
 \label{subsec:ch3_em_system}
 
-电磁系统由一个发射器和两个接收器组成。发射器固定在操作者胸部，建立随躯干运动的共同
-参考坐标；大臂接收器固定在左肘上方，前臂接收器固定在左腕上方。每个接收器输出相对于
-发射器的三维位置和姿态。
+电磁位姿跟踪利用低频交变磁场建立空间位置与姿态测量。典型发射端由相互正交的励磁线圈、
+驱动电路和时序控制单元组成，各线圈按已知顺序产生具有空间梯度的磁场；接收端通过多轴感应
+信号估计其相对于发射端的六自由度位姿。该方法不要求光学视线，但导电或铁磁物体会改变理想
+磁场，因此工作空间和金属环境仍需控制
+~\cite{kindratenko2000survey,frantz2003accuracy,franz2014electromagnetic}。
 
-电磁测量不依赖场景纹理和光照，也不会因人体自身遮挡而失去视线，但仍会受到金属环境、
-通信异常、绑带滑动和软组织相对运动影响。因此，原始接收器位姿不能直接视为人体骨骼姿态，
-需要针对每次安装重新标定。
+本文的电磁系统由一个发射器和两个无线接收器组成。发射器固定在操作者胸部，建立随躯干
+运动的共同参考坐标；大臂接收器固定在左肘上方，前臂接收器固定在左腕上方。接收器采用内置
+电池供电，其固件将测量结果整理为相对于发射器的三维位置、姿态和硬件时间信息，并通过无线
+网络输出。
+
+上位机通过 TCP（Transmission Control Protocol）连接各接收器，并使用 WEMT（Wireless
+Electromagnetic Tracking）API（Application Programming Interface）的 Python 库解析数据流~\cite{sun115amWemtApi}；该库的开源
+仓库名称为 WMET-API，本文统一称为 WEMT。每个数据帧包含硬件时间戳、以米为单位的三维
+位置和按标量在前顺序排列的单位四元数，API 将位置转换为毫米后输出。为避免与第~\ref{chap:adaptive_calibration_arm_estimation} 章的
+人体关节变量 $q_w$、$q_y$ 混淆，本文将四元数分量记为 $q_0,q_1,q_2,q_3$，其中 $q_0$ 为
+标量部。该 API 只负责连接、数据包解析和位姿对象构造，不在上位机重新执行磁场位姿解算，
+因此程序接收到的位置和四元数已经是设备给出的六自由度结果。数据帧的字节格式见
+附录~\ref{app:wemt_packet}。
 
 采用两个接收器是为了同时获得大臂和前臂信息。大臂方向用于恢复肩部主要方向，前臂相对
 大臂的几何关系用于求解肘角和肩部轴向旋转，前臂接收器剩余的轴向旋转用于估计旋前/旋后。
+硬件实物与佩戴方式如图~\ref{fig:ch3_hardware}~所示。接收器和发射器均通过非金属
+3D 打印固定件与绑带安装，以减少金属对磁场的干扰并使每次佩戴的位置大致可重复。主要硬件
+参数汇总于表~\ref{tab:ch3_hardware_specs}。
 
-\subsection{Unitree G1 平台}
-\label{subsec:ch3_g1_platform}
-
-本文控制的 G1 左臂关节依次为 left shoulder pitch、left shoulder roll、left shoulder
-yaw、left elbow 和 left wrist roll。人体估计状态与这五个关节采用相同顺序和动作语义，
-但人体关节与机器人机械轴并非解剖学等价。机器人关节范围、初始姿态、惯量和碰撞几何均
-与人体不同，因而需要第5章所述的安全映射。
-
-\subsection{计算与通信设备}
-\label{subsec:ch3_computing_communication}
-
-ROS 2 采集、标定和重定向程序运行在 Docker 环境中，Unitree SDK 和真机安全桥运行在
-宿主机。两者通过本机回环 UDP 传递五关节目标。真机通过独立有线网卡连接，电磁接收器通过
-无线热点连接。双手机和刚性视觉标记只用于第6章的独立评价，不进入机器人控制闭环。
-
-\section{系统总体架构}
-\label{sec:ch3_overall_architecture}
-
-\subsection{功能分层}
-\label{subsec:ch3_functional_layers}
-
-系统划分为以下五层：
-\begin{enumerate}[label=\arabic*)]
-  \item 测量层读取两个接收器，检查设备状态和数据有效性，形成同步位姿对；
-  \item 标定与人体估计层根据本次安装参数恢复肢段方向和五自由度人体状态；
-  \item 机器人重定向层执行关节语义映射、关节限位、连续性调理和碰撞保护；
-  \item 真机执行层经 UDP 和 Arm SDK 完成接管、对齐、跟随和安全释放；
-  \item 评价层比较视觉参考与人体估计、机器人命令与编码器反馈。
-\end{enumerate}
-
-总体信息流如图~\ref{fig:ch3_system_architecture} 所示。
 \begin{figure}[htbp]
   \centering
-  \fbox{\parbox{0.92\linewidth}{\centering
-    人体左臂 $\rightarrow$ 双 WEMT 接收器 $\rightarrow$ 同步采集与本次安装标定
-    $\rightarrow$ 五自由度人体状态估计\\[0.4em]
-    $\rightarrow$ 关节映射与碰撞保护 $\rightarrow$ ROS 2/UDP/Arm SDK
-    $\rightarrow$ Unitree G1 左臂\\[0.4em]
-    双手机与刚性标记 $\rightarrow$ 独立视觉参考（仅用于离线评价）。}}
-  \caption{系统总体架构与数据流（待替换为正式绘图）}
-  \label{fig:ch3_system_architecture}
+  \input{figures/ch3_fig_hardware.tex}
+  \caption{系统硬件与佩戴方式}
+  \label{fig:ch3_hardware}
 \end{figure}
 
-\subsection{各层输入与输出}
-\label{subsec:ch3_layer_interfaces}
-
+% TODO（作者补充）：表中“待补充”项请按设备手册和实验记录填写。
 \begin{table}[htbp]
   \centering
-  \caption{系统各层输入、输出与异常处理}
-  \label{tab:ch3_layer_interfaces}
-  \begin{tabularx}{\linewidth}{@{}lXXX@{}}
+  \caption{主要硬件与软件环境参数}
+  \label{tab:ch3_hardware_specs}
+  \begin{tabularx}{\linewidth}{@{}lX@{}}
     \toprule
-    功能层 & 输入 & 输出 & 主要异常处理 \\
+    项目 & 参数 \\
     \midrule
-    双接收器采集 & 两个设备流 & 两个同步位姿 & 拒绝断连、陈旧或异常四元数 \\
-    安装级标定 & 同步位姿、参考动作 & YAML、参考 NPZ & 质量不通过则拒绝真机使用 \\
-    人体状态估计 & 同步位姿、标定参数 & 五自由度、可观测度 & 无效方向时停止更新 \\
-    安全重定向 & 人体状态、上一安全目标 & 安全五关节目标 & 限位、限速、碰撞投影或保持 \\
-    真机安全桥 & UDP 目标、LowState & Arm SDK 命令、CSV & 超时或跟踪异常时释放 \\
+    电磁跟踪设备型号 & 待补充 \\
+    接收器数量与安装位置 & 2 个；左肘上方（大臂）、左腕上方（前臂） \\
+    发射器安装位置 & 操作者胸部 \\
+    输出内容 & 相对发射器的三维位置、单位四元数与硬件时间戳 \\
+    实测输出频率 & 约 $50\,\mathrm{Hz}$ \\
+    标称位置/姿态精度 & 待补充 \\
+    推荐工作距离 & 待补充 \\
+    接收器尺寸与质量 & 待补充 \\
+    通信方式 & 无线热点，TCP 连接 \\
+    \midrule
+    机器人 & Unitree G1，23 自由度构型 \\
+    受控关节 & 左肩 pitch/roll/yaw、左肘、左腕 roll \\
+    左臂关节活动范围 & 待补充（按 G1 URDF 填写） \\
+    \midrule
+    上位机 CPU/内存 & 待补充 \\
+    操作系统与 ROS~2 发行版 & 待补充 \\
+    运行环境 & ROS~2 节点运行于 Docker 容器，Unitree SDK 安全桥运行于宿主机系统 \\
     \bottomrule
   \end{tabularx}
 \end{table}
 
-\subsection{三段可独立评价的关系}
-\label{subsec:ch3_three_evaluation_stages}
+\subsection{Unitree G1 平台}
+\label{subsec:ch3_g1_platform}
 
-系统性能不能用一个“总误差”概括，而应拆分为
-\begin{equation}
-  \boldsymbol y\xrightarrow{\mathcal E}\hat{\boldsymbol q}_h
-  \xrightarrow{\mathcal S\circ\mathcal R}\boldsymbol q_c
-  \xrightarrow{\mathrm{G1}}\boldsymbol q_{\mathrm{act}}.
-  \label{eq:ch3_information_pipeline}
-\end{equation}
-第一段比较电磁估计与独立视觉参考；第二段分析限位和碰撞保护对目标的修改；第三段比较
-安全命令与 G1 编码器状态。较小的真机关节跟踪误差不能证明人体估计准确，较小的标定残差
-也不能替代独立视觉评价。
+本文使用 23 自由度 G1 模型，控制的左臂关节依次为 left shoulder pitch、left shoulder
+roll、left shoulder yaw、left elbow 和 left wrist roll。人体估计状态与这五个关节采用
+相同顺序和动作语义，但人体关节与机器人机械轴并不完全等价。为避免零位、符号和活动范围
+差异造成突跳，真机命令在执行前还要经过关节连续性、关节范围、速度和躯干间隙检查。
+
+\subsection{计算与通信设备}
+\label{subsec:ch3_computing_communication}
+
+系统的计算任务分布在上位机和 G1 本体之间。上位机负责电磁数据采集、安装标定、人体状态
+估计、重定向、安全修正与实验记录；G1 本体负责读取安全关节参考并执行官方站立和平衡控制。
+采集、标定和重定向模块采用 ROS~2（Robot Operating System 2）实现。
+ROS~2 基于 DDS（Data Distribution Service）的发布--订阅机制，使各模块
+能够保持进程隔离并携带时间信息~\cite{maruyama2016ros2,omg2015dds}。
+
+上位机内部又分为两个运行环境：ROS~2 采集、标定和重定向节点运行在 Docker 容器中；
+Unitree SDK 与真机安全桥运行在宿主机操作系统中，并独占真机命令发布权限。本文所称“宿主机”
+即指后者。由于容器内 ROS~2 与宿主机 Unitree DDS 的通信域不同，ROS~2 生成的五关节目标
+通过本机回环地址上的 UDP（User Datagram Protocol）发送给宿主机安全桥，
+再由安全桥通过 Unitree DDS 和 Arm SDK 写入机器人，详见第~\ref{chap:g1_safe_retargeting_execution} 章。真机使用独立有线网卡
+通信，两个电磁接收器则通过无线热点接入上位机。这样的部署把人体状态估计与真机控制权限
+分开，使上层节点异常时仍可由安全桥停止或释放手臂控制。部署与通信拓扑如图~\ref{fig:ch3_deployment} 所示。
+
+\begin{figure}[htbp]
+  \centering
+  \input{figures/ch3_fig_deployment.tex}
+  \caption{上位机内部的 Docker 容器与宿主机部署及通信拓扑}
+  \label{fig:ch3_deployment}
+\end{figure}
 
 \section{软件节点与数据流}
 \label{sec:ch3_software_dataflow}
@@ -177,102 +203,92 @@ ROS 2 采集、标定和重定向程序运行在 Docker 环境中，Unitree SDK 
   \label{tab:ch3_main_nodes}
   \begin{tabularx}{\linewidth}{@{}lXX@{}}
     \toprule
-    节点或进程 & 运行位置 & 主要职责 \\
+    节点或进程 & 运行环境或模块类型 & 主要职责 \\
     \midrule
-    \texttt{dual\_em\_tracker\_node} & Docker & 发布两路同步位姿 \\
-    \texttt{dual\_calibration\_node} & Docker & 本次安装标定与质量检查 \\
-    \texttt{dual\_retargeting\_node} & Docker & 五自由度估计与安全目标生成 \\
-    \texttt{arm\_target\_udp\_sender} & Docker & 转发真机关节目标 \\
-    \texttt{g1\_arm\_sdk\_bridge.py} & 宿主机 & LowState、接管、对齐、监测与释放 \\
-    Unitree DDS & 宿主机/G1 & Arm SDK 命令与机器人状态 \\
+    \texttt{dual\_em\_tracker\_node} & ROS~2 节点 & 发布两路同步位姿 \\
+    \texttt{dual\_calibration\_node} & ROS~2 节点 & 本次安装标定与质量检查 \\
+    \texttt{dual\_retargeting\_node} & ROS~2 节点 & 五自由度估计与安全目标生成 \\
+    \texttt{g1\_centroidal\_mpc}/MuJoCo & ROS~2 节点（OCS2 质心 NMPC）与 MuJoCo
+      & 仅用于仿真：把左臂目标写入全身关节参考，由 NMPC 求解全身运动并在 MuJoCo 中执行 \\
+    \texttt{arm\_target\_udp\_sender} & ROS~2 节点 & 通过本机 UDP 转发真机关节目标 \\
+    \texttt{g1\_arm\_sdk\_bridge.py} & 宿主机 Python/Unitree SDK
+      & 状态读取、接管、对齐、跟随监测与释放 \\
+    Unitree DDS & Unitree SDK/G1 & 传输 Arm SDK 命令和机器人状态 \\
     \bottomrule
   \end{tabularx}
 \end{table}
 
-采集、标定和重定向使用独立进程，是因为它们具有不同生命周期。采集节点只负责可信的同步
-测量；标定节点在每次安装开始时运行；重定向节点只在标定完成后持续工作。
+采集、标定和重定向使用独立进程，因为三者具有不同生命周期。采集节点只负责形成可信的同步
+测量；标定节点在每次安装开始时运行；重定向节点只在标定完成后持续工作。MuJoCo 仿真通过
+\texttt{mujoco\_sim.launch.py} 启动，用于在实体机器人接管前检查运动方向、初始姿态、关节
+范围和躯干碰撞保护。
 
-\subsection{真机数据链}
+\subsection{仿真与真机数据链}
 \label{subsec:ch3_real_robot_path}
 
 \begin{figure}[htbp]
   \centering
-  \fbox{\parbox{0.92\linewidth}{\centering\ttfamily
-    /em/upper\_arm\_pose + /em/forearm\_pose
-    $\rightarrow$ dual\_retargeting\_node
-    $\rightarrow$ /arm\_joint\_target\\[0.3em]
-    $\rightarrow$ arm\_target\_udp\_sender
-    $\rightarrow$ UDP 127.0.0.1:15000
-    $\rightarrow$ g1\_arm\_sdk\_bridge.py
-    $\rightarrow$ rt/arm\_sdk $\rightarrow$ G1.}}
-  \caption{ROS 2 到 G1 的真机数据链}
+  \input{figures/ch3_fig_exec_paths.tex}
+  \caption{仿真与真机相互隔离的两条执行链。两条支路订阅不同话题，仿真目标不会进入真机支路}
   \label{fig:ch3_real_robot_path}
 \end{figure}
 
-Docker 内的 ROS 2 程序不直接持有真机 DDS 控制权。宿主机安全桥默认只读，只有接收到新鲜
-目标、机器人状态正常并由操作者明确确认后，才逐步建立 Arm SDK 控制权。
+仿真模式只发布 \texttt{/arm\_joint\_target\_sim}，不会被真机 UDP 发送器消费；实机模式发布
+\texttt{/arm\_joint\_target}，并停止 MuJoCo 和仿真重定向进程。两条话题的隔离可避免仿真
+测试目标误入实体机器人。
 
-\subsection{时间与数据新鲜度}
-\label{subsec:ch3_data_freshness}
+为隔离 ROS~2 上层估计与真机命令权限，本研究将
+\texttt{g1\_arm\_sdk\_bridge.py} 设计为宿主机安全桥。该进程读取 Unitree 的只读低层状态流
+LowState；LowState 包含编码器关节角、关节速度、IMU（Inertial Measurement
+Unit）状态和机器人运行模式等信息。安全桥默认不发布关节命令，只有收到新鲜目标、机器人状态
+正常且操作者明确确认后，才逐步建立 Arm SDK 控制权；发生超时或安全条件不满足时，则平滑
+释放控制权。
 
-系统各环节异步运行，因此每层分别检查数据新鲜度。采集层要求两个接收器都产生新硬件帧；
-重定向层要求两个 ROS 消息具有共同时间戳；UDP 发送器只转发新目标；真机桥计算目标年龄，
-并在目标超时后释放控制权。设连续有效输出时间为 $t_k$，实际更新间隔为
-\begin{equation}
-  \Delta t_k=t_k-t_{k-1}.
-  \label{eq:ch3_update_interval}
-\end{equation}
-所有滤波和速度限制使用实际 $\Delta t_k$，不假定数据始终严格以 $50\,\mathrm{Hz}$ 到达。
+系统各环节异步运行，因此每层均检查数据新鲜度。采集层要求两个接收器产生新硬件帧；重定向
+层要求两个 ROS~2 消息具有匹配时间；UDP 发送器只转发新目标；真机安全桥持续计算目标年龄，
+目标超时即停止跟随并释放控制。滤波、速度限制和超时判断均使用相邻两次有效输出的实际
+时间间隔 $\Delta t_k=t_k-t_{k-1}$，而不假定数据始终严格以 $50\,\mathrm{Hz}$ 到达。
 
 \section{系统运行流程与安全边界}
 \label{sec:ch3_operation_safety}
 
-\subsection{分阶段运行流程}
-\label{subsec:ch3_operating_sequence}
-
-系统按以下顺序运行：设备安装、双接收器在线检查、本次安装标定、dry-run 动作方向检查、
-G1 LowState 与 FSM 500 检查、安全桥只读检查、人工确认和绝对对齐、受限实时跟随及平滑
-释放。后续状态不能反过来证明前一状态合格；例如机器人没有跌倒并不证明人体标定准确。
-
-\subsection{标定参数生命周期}
-\label{subsec:ch3_calibration_lifecycle}
+系统按以下顺序运行：
+\begin{enumerate}[label=\arabic*)]
+  \item 设备安装与双接收器在线检查；
+  \item 本次安装标定；
+  \item dry-run（仅计算试运行）：只计算并记录五关节目标，不向仿真或真机执行端发布控制
+        目标，实体机器人不会随人体动作运动；
+  \item G1 LowState 与 FSM 500 状态检查，以及安全桥只读检查；
+  \item 人工确认后进行绝对对齐：安全桥冻结操作者当前的稳定人体目标，并以受限速度把
+        机器人从实际初始姿态移动到该目标，以消除启动时的姿态跃迁；
+  \item 对齐成功后进入受限实时跟随；
+  \item 实验结束或触发安全条件时平滑释放控制权。
+\end{enumerate}
 
 标定参数只对一次物理安装有效。发射器或任一接收器被拆下、重新绑扎或在固定件中转动后，
 旧标定只能用于离线分析，不能继续驱动真机。标定结果分为拒绝使用、仅允许诊断和具备真机
-候选资格三类。具备候选资格仍需通过动作方向、通信和现场安全检查。
+候选资格三类；具备候选资格仍需通过动作方向、通信和现场安全检查。
 
-\subsection{分层安全边界}
-\label{subsec:ch3_layered_safety_boundary}
+安全机制按照数据流分层部署。采集层拒绝断连、陈旧数据和异常四元数；标定层阻止低质量
+结果进入真机链路；人体估计层处理无效几何和模型失配；重定向层执行关节限位、限速和躯干
+碰撞保护；真机安全桥监测目标年龄、跟踪误差、关节速度和机身状态。软件保护用于降低实验
+风险，但不能替代吊架、手柄操作员和实体急停。
 
-采集层拒绝断连、陈旧数据和异常四元数；标定层拒绝低质量安装；人体估计层处理几何
-不可观测性和模型失配；重定向层执行关节限位、限速和躯干碰撞保护；真机桥监测目标年龄、
-跟踪误差、关节速度和机身状态；软件无法处理的即时危险由现场实体急停终止。
-
-软件保护用于降低实验风险，不构成对所有机械、电气和环境危险的形式化安全证明，也不能
-替代吊架、手柄操作员和实体急停。
-
-\subsection{数据记录与可追溯性}
-\label{subsec:ch3_traceability}
-
-每轮实验分别保存原始接收器位姿、标定参数、人体肢段方向、五自由度估计、碰撞前后目标、
-UDP 时间、真机安全命令、编码器反馈、IMU 状态和安全事件。正式实验还记录代码版本、配置
-文件、安装编号和动作时间表。失败试次同样保留，避免只选择成功试次而高估系统性能。
+每轮实验保存原始接收器位姿、标定参数、人体肢段方向、五自由度估计、碰撞保护前后目标、
+UDP 时间、真机安全命令、编码器反馈、IMU 状态和安全事件。真机桥同时保存 CSV（Comma-Separated
+Values）日志，以便比较命令与实际关节角。正式实验还记录代码版本、
+配置文件、安装状态和动作时间表；失败试次同样保留，以避免只选择成功试次而高估系统性能。
 
 \section{本章小结}
 \label{sec:ch3_summary}
 
-本章给出了双电磁接收器驱动 Unitree G1 左臂的总体系统设计。系统以两个同步接收器位姿为
-输入，经本次安装标定和五自由度人体状态估计形成动作目标，再通过关节约束、碰撞保护、
-UDP 和 Arm SDK 安全桥驱动 G1 左臂。G1 官方 FSM 500 负责真机站立和平衡，本研究不把
-平衡控制作为论文贡献。
+本章给出了双电磁接收器驱动 Unitree G1 左臂的总体系统设计。系统以同步接收器位姿为输入，
+经本次安装标定、五自由度人体状态估计、机器人关节映射与分层安全保护形成执行目标。仿真与
+真机采用相互隔离的数据链，宿主机安全桥负责真机接管、绝对对齐、状态监测和安全释放；G1
+官方 FSM 500 模式负责真机站立和平衡。
 
-第4章将集中说明如何从双接收器测量得到五自由度人体状态；第5章说明如何把这些状态转换为
-安全的 G1 真机命令；第6章分别评价人体估计、碰撞保护和真机执行性能。
-
-% ---------------------------------------------------------------------------
-% 合并到正式论文前的待办项（仅供作者，不进入最终正文）
-% 1. 绘制正式系统总体框图、真机通信图和运行状态图。
-% 2. 补充电磁跟踪、人体动作重定向和人机遥操作背景文献。
-% 3. 最终实验后填写 WEMT 型号、G1 硬件/固件和计算机配置。
-% 4. 将终端命令和完整现场部署清单移到附录。
-% 5. 与第4、5章统一人体状态、安全命令和编码器状态符号。
+整体设计遵循三条原则：一是估计与控制权限分离，人体状态估计运行在容器内的 ROS~2 节点中，
+真机命令权限只属于宿主机安全桥；二是仿真与真机隔离，两条执行链使用不同话题，避免测试
+目标误入实体机器人；三是分层安全，从采集、标定、估计、重定向到执行端逐层拒绝无效数据和
+不安全命令。第~\ref{chap:adaptive_calibration_arm_estimation} 章将详细介绍安装标定与人体手臂姿态估计，第~\ref{chap:g1_safe_retargeting_execution} 章介绍机器人关节映射、
+安全保护和真机安全桥。

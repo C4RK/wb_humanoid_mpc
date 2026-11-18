@@ -1,0 +1,50 @@
+% 图：仿真与真机相互隔离的两条执行链（TikZ）。
+\begin{tikzpicture}[
+  font=\small,
+  >={Stealth[length=2.2mm]},
+  node/.style={draw=blue!55!black, rounded corners=2pt, fill=blue!7, align=center,
+               minimum width=4.6cm, minimum height=0.95cm},
+  host/.style={node, draw=green!45!black, fill=green!8},
+  robot/.style={node, draw=black!65, fill=black!10},
+  topic/.style={font=\footnotesize\ttfamily, fill=white, inner sep=1.5pt, align=center},
+  flow/.style={->, thick, black!75},
+]
+  \node[node] (trk) at (0,0) {\texttt{dual\_em\_tracker\_node}\\同步位姿采集};
+  \node[node, below=1.25cm of trk] (rt) {\texttt{dual\_retargeting\_node}\\五自由度估计与安全目标};
+  \draw[flow] (trk) -- node[topic, right=3pt] {/em/upper\_arm\_pose\\/em/forearm\_pose} (rt);
+
+  % 仿真支路（左）
+  \node[node, below left=1.7cm and -0.9cm of rt] (mpc)
+       {\texttt{g1\_centroidal\_mpc}\\OCS2 质心 NMPC};
+  \node[node, below=1.0cm of mpc] (mj) {MuJoCo 仿真 G1};
+  % 真机支路（右）
+  \node[node, below right=1.7cm and -0.9cm of rt] (udp)
+       {\texttt{arm\_target\_udp\_sender}\\仅转发新目标};
+  \node[host, below=1.2cm of udp] (br)
+       {\texttt{g1\_arm\_sdk\_bridge.py}\\接管、对齐、监测与释放};
+  \node[robot, below=1.2cm of br] (g1) {Unitree G1 左臂\\（FSM 500 维持站立平衡）};
+
+  \draw[flow] ([xshift=-0.6cm]rt.south) |- ++(0,-0.5) -| (mpc.north)
+        node[topic, pos=0.92, left=3pt] {/arm\_joint\_target\_sim};
+  \draw[flow] ([xshift=0.6cm]rt.south) |- ++(0,-0.5) -| (udp.north)
+        node[topic, pos=0.92, right=3pt] {/arm\_joint\_target};
+  \draw[flow] (mpc) -- node[topic, left=3pt] {全身关节参考} (mj);
+  \draw[flow] (udp) -- node[topic, right=3pt] {UDP\\127.0.0.1:15000} (br);
+  \draw[flow] ([xshift=-0.5cm]br.south) -- node[topic, left=3pt] {rt/arm\_sdk} ([xshift=-0.5cm]g1.north);
+  \draw[flow] ([xshift=0.5cm]g1.north) -- node[topic, right=3pt] {LowState} ([xshift=0.5cm]br.south);
+
+  % 分组框
+  \begin{scope}[on background layer]
+    \node[draw=blue!55!black, dashed, rounded corners=4pt, fill=blue!2, inner sep=7pt,
+          fit=(mpc)(mj), label={[font=\small\bfseries, blue!45!black]below:仿真支路}] (gs) {};
+    \node[draw=green!45!black, dashed, rounded corners=4pt, fill=green!2, inner sep=7pt, inner xsep=13pt,
+          fit=(udp)(br)(g1), label={[font=\small\bfseries, green!35!black]below:真机支路}] (gr) {};
+  \end{scope}
+
+  % 隔离线
+  \coordinate (mid) at ($(gs.east)!0.5!(gr.west)$);
+  \draw[red!65!black, very thick, dash pattern=on 5pt off 3pt]
+       (mid |- gr.north) -- (mid |- gr.south);
+  \node[font=\footnotesize\bfseries, text=red!55!black, anchor=south]
+       at ([yshift=2pt]mid |- gr.north) {话题隔离};
+\end{tikzpicture}

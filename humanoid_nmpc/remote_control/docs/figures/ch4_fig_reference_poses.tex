@@ -1,0 +1,26 @@
+% 图：七个安装标定参考姿势（实拍照片）。需要：\usepackage{graphicx,subcaption}
+% 照片放入 figures/ 后自动替换占位框，文件名如下（.jpg；改用 .png 时同步修改 \chFourPose 的扩展名）：
+%   ch4_pose_down.jpg  ch4_pose_forward_30.jpg  ch4_pose_forward_60.jpg  ch4_pose_forward.jpg
+%   ch4_pose_sideways.jpg  ch4_pose_straight_down.jpg  ch4_pose_straight_forward.jpg
+% 建议：同一机位、同一背景；前举类姿势拍侧面，SIDEWAYS 拍正面；画面中保留躯干和整条左臂。
+\captionsetup[subfigure]{font=footnotesize}
+\def\chFourPoseW{0.235\linewidth}
+\providecommand{\chFourPose}[3]{%
+  \begin{subfigure}[b]{\chFourPoseW}
+    \centering
+    \IfFileExists{figures/ch4_pose_#1.jpg}%
+      {\includegraphics[width=\linewidth,height=3.8cm,keepaspectratio]{figures/ch4_pose_#1.jpg}}%
+      {\fbox{\parbox[c][3.6cm][c]{0.9\linewidth}{\centering\scriptsize 待放入照片\\[0.3em]
+        {\ttfamily\tiny ch4\_pose\_\detokenize{#1}.jpg}\\[0.3em]#3}}}%
+    \caption{#2}
+  \end{subfigure}}
+\chFourPose{down}{DOWN}{大臂下垂，弯肘 $90^\circ$}\hfill
+\chFourPose{forward_30}{FORWARD\_30}{前举 $30^\circ$，弯肘}\hfill
+\chFourPose{forward_60}{FORWARD\_60}{前举 $60^\circ$，弯肘}\hfill
+\chFourPose{forward}{FORWARD}{前举 $90^\circ$，弯肘}\\[0.6em]
+\def\chFourPoseW{0.30\linewidth}%
+\hspace*{\fill}%
+\chFourPose{sideways}{SIDEWAYS}{侧举 $90^\circ$，伸肘}\hfill
+\chFourPose{straight_down}{STRAIGHT\_DOWN}{下垂，伸肘}\hfill
+\chFourPose{straight_forward}{STRAIGHT\_FORWARD}{前举 $90^\circ$，伸肘}%
+\hspace*{\fill}
