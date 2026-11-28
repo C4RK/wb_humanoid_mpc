@@ -58,6 +58,7 @@ C = {
 }
 UPPER, FOREARM = C["blue"], C["verm"]
 PROTOCOL_COLORS = {"R0": C["grey"], "R1": C["blue"], "R2": C["verm"]}
+CONDITION_LABELS = {"R0": "Static hold", "R1": "Dynamic 5°/s", "R2": "Dynamic 8°/s"}
 JOINT_NAMES = {
     "pitch": "Shoulder pitch",
     "roll": "Shoulder roll",
@@ -116,7 +117,7 @@ def break_gaps(t: np.ndarray, *ys: np.ndarray, max_gap: float):
 # --------------------------------------------------------------------------
 def fig_calibration(formal_dir: Path, out_dir: Path) -> None:
     rows = em_figs.load_calibrations(formal_dir)
-    sessions = [r["session"] for r in rows]
+    sessions = [str(int(r["session"][1:])) for r in rows]  # repeat number 1..10
     x = np.arange(len(rows))
     w = 0.38
 
@@ -211,7 +212,7 @@ def shade_fit_blocks(ax, t_end: float, label: bool = False) -> None:
             alpha=0.13,
             lw=0,
             zorder=0,
-            label="Fit blocks (excluded)" if (label and k == 0) else None,
+            label="Fit periods (excluded)" if (label and k == 0) else None,
         )
 
 
@@ -247,19 +248,19 @@ def fig_visual_elbow(d, em_log: Path, out_dir: Path) -> dict:
     a0.set_title("(a) Elbow angle; visual gaps are left blank", fontweight="normal")
 
     a1.scatter(t[held & ~clip], d["elbow_abs_error_deg"][held & ~clip], s=2.5, color=C["green"],
-               lw=0, label="Held-out", zorder=3)
+               lw=0, label="Validation", zorder=3)
     a1.scatter(t[held & clip], d["elbow_abs_error_deg"][held & clip], s=2.5, color=C["grey"],
-               lw=0, label="Held-out, both at 0° or 90° limit", zorder=3)
+               lw=0, label="Validation, both at 0° or 90° limit", zorder=3)
     p95 = float(np.percentile(d["elbow_abs_error_deg"][held], 95))
     a1.axhline(p95, color=C["verm"], ls="--", lw=0.9)
-    a1.text(62, p95 + 0.25, f"held-out P95 = {p95:.2f}°", color=C["verm"], ha="left", va="bottom", fontsize=7,
+    a1.text(62, p95 + 0.25, f"validation P95 = {p95:.2f}°", color=C["verm"], ha="left", va="bottom", fontsize=7,
             bbox=dict(fc="white", ec="none", pad=0.5))
     a1.set_ylabel("Abs. error (°)")
     a1.set_xlabel("EM time (s)")
     a1.set_ylim(-0.5, 13)
     a1.set_xlim(0, t_end)
     a1.legend(loc="upper left", ncol=2, markerscale=3)
-    a1.set_title("(b) Held-out absolute elbow error", fontweight="normal")
+    a1.set_title("(b) Absolute elbow error, validation samples", fontweight="normal")
     fig.tight_layout(h_pad=0.6)
     save(fig, "visual_truth_v02_elbow", out_dir)
 
@@ -298,7 +299,7 @@ def fig_visual_direction(d, out_dir: Path) -> None:
     a0.set_xlabel("EM time (s)")
     a0.set_ylabel("Direction error (°)")
     a0.legend(loc="upper right", ncol=3, markerscale=3)
-    a0.set_title("(a) Held-out samples over time", fontweight="normal")
+    a0.set_title("(a) Validation samples over time", fontweight="normal")
 
     for key, col, name in (
         ("upper_direction_error_deg", UPPER, "Upper arm"),
@@ -351,7 +352,7 @@ def fig_bland_altman(d, out_dir: Path) -> dict:
     a0.set_title("(a) Agreement", fontweight="normal")
 
     a1.scatter(mean[~c], diff[~c], s=3, lw=0, color=C["green"], alpha=0.7, zorder=3,
-               label="Held-out")
+               label="Validation")
     a1.scatter(mean[c], diff[c], s=3, lw=0, color=C["grey"], alpha=0.7, zorder=3,
                label=f"Both at 0°/90° limit (n = {int(c.sum())})")
     a1.axhline(bias, color=C["black"], lw=0.9)
@@ -450,7 +451,7 @@ def fig_g1_summary(groups, out_dir: Path) -> dict:
                            "bias_share_of_mse": ((bias**2).mean(0) / (rmse**2).mean(0)).round(2).tolist()}
         for ax, m in zip(axes, (rmse, p95, bias)):
             ax.bar(x + (p_i - 1) * w, m.mean(0), w, yerr=m.std(0, ddof=1),
-                   color=PROTOCOL_COLORS[protocol], label=g1_figs.PROTOCOL_LABELS[protocol].replace(" deg/s", "°/s"),
+                   color=PROTOCOL_COLORS[protocol], label=CONDITION_LABELS[protocol],
                    error_kw=dict(lw=0.6, capsize=1.5, capthick=0.6), zorder=3)
     titles = ("(a) RMSE", "(b) P95 absolute error", "(c) Mean signed error")
     for ax, title in zip(axes, titles):
@@ -501,8 +502,8 @@ def fig_g1_timeseries(groups, out_dir: Path) -> None:
                 ax.set_ylabel(f"{JOINT_NAMES[j]}\n(°)", fontsize=7.5)
                 ae.set_ylabel("err.", fontsize=7)
             if row == 0:
-                ax.set_title(g1_figs.PROTOCOL_LABELS[protocol].replace(" deg/s", "°/s")
-                             + f" (repeat {tr.repeat})", fontweight="normal")
+                ax.set_title(CONDITION_LABELS[protocol] + f" (repeat {tr.repeat})",
+                             fontweight="normal")
             if row == len(joints) - 1:
                 ae.set_xlabel("Tracking time (s)")
     handles = [Line2D([], [], color=C["blue"], lw=1.2, label="Bridge command $q_d$"),
@@ -521,7 +522,7 @@ def fig_target_age(groups, out_dir: Path) -> dict:
         col = PROTOCOL_COLORS[protocol]
         p95 = float(np.percentile(age, 95))
         frac = float(np.mean(age > 250.0))
-        label = f"{protocol}: P95 {p95:.2f} ms, >250 ms {100 * frac:.2f}%"
+        label = f"{CONDITION_LABELS[protocol]} (P95 {p95:.2f} ms)"
         a0.plot(s, 100 * p, color=col, lw=1.1, label=label)
         surv = 1.0 - p + 1.0 / len(s)
         a1.plot(s, 100 * surv, color=col, lw=1.1)
@@ -541,7 +542,7 @@ def fig_target_age(groups, out_dir: Path) -> dict:
     a0.set_xlabel("UDP target age (ms)")
     a0.set_ylabel("Cumulative (%)")
     a0.set_title("(a) Empirical CDF", fontweight="normal")
-    a0.legend(loc="lower right", fontsize=6.8)
+    a0.legend(loc="lower right", fontsize=6.8, handlelength=1.4, bbox_to_anchor=(1.0, 0.08))
     a1.set_xscale("log")
     a1.set_yscale("log")
     a1.set_xlim(0.3, 1000)

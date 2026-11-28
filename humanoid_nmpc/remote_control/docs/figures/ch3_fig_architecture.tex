@@ -1,39 +1,40 @@
 % 图 3.1 系统总体架构与数据流（TikZ）。需要：\usetikzlibrary{arrows.meta,positioning,fit,backgrounds,calc}
 \begin{tikzpicture}[
+  every node/.append style={execute at begin node={\hyphenpenalty=10000\exhyphenpenalty=10000}},
   font=\small,
   >={Stealth[length=2.2mm]},
   layer/.style={draw=black!55, rounded corners=2pt, fill=black!6, minimum width=1.9cm,
-                minimum height=1.05cm, align=center, font=\small\bfseries},
-  proc/.style={draw=blue!55!black, rounded corners=2pt, fill=blue!7, minimum width=6.6cm,
+                minimum height=1.05cm, align=center, font=\footnotesize\bfseries},
+  proc/.style={draw=blue!55!black, rounded corners=2pt, fill=blue!7, minimum width=6.0cm,
                minimum height=1.05cm, align=center},
   evalbox/.style={draw=orange!70!black, rounded corners=2pt, fill=orange!8, align=left,
-                  text width=4.1cm, minimum height=1.05cm, inner sep=4pt},
+                  text width=4.0cm, minimum height=1.05cm, inner sep=4pt},
   sig/.style={font=\footnotesize, fill=white, inner sep=1.5pt},
   flow/.style={->, thick, black!75},
   tap/.style={densely dashed, orange!70!black, thick},
 ]
   % ---- 主数据链（左列）
-  \node[draw=black!40, fill=black!3, rounded corners=2pt, minimum width=6.6cm,
+  \node[draw=black!40, fill=black!3, rounded corners=2pt, minimum width=6.0cm,
         minimum height=0.75cm, align=center] (human) at (0,0)
-        {操作者左臂（胸部发射器 + 大臂/前臂接收器）};
+        {Operator's left arm: chest transmitter, two receivers};
 
   \node[proc, below=0.75cm of human] (meas)
-        {双接收器采集与有效性检查\\形成同步位姿对};
+        {Dual-receiver acquisition and validity check\\synchronised pose pairs};
   \node[proc, below=0.95cm of meas] (est)
-        {本次安装标定（每次佩戴一次）\\在线五自由度人体估计 $\mathcal E$};
+        {Per-installation calibration (once per donning)\\online 5-DOF arm estimation $\mathcal E$};
   \node[proc, below=0.95cm of est] (ret)
-        {关节语义映射 $\mathcal R$\\符号、零位与连续性处理};
+        {Joint mapping $\mathcal R$\\sign, zero and continuity handling};
   \node[proc, below=0.95cm of ret] (safe)
-        {安全映射 $\mathcal S$\\关节限位、限速、躯干碰撞保护};
+        {Safety mapping $\mathcal S$\\joint limits, rate limits, torso-collision guard};
   \node[proc, below=0.95cm of safe] (exe)
-        {MuJoCo 仿真支路\\宿主机安全桥 + Arm SDK $\rightarrow$ G1};
+        {MuJoCo simulation branch\\host safety bridge + Arm SDK $\rightarrow$ G1};
 
   % ---- 层标签
-  \node[layer, left=0.35cm of meas] (Lm) {测量层};
-  \node[layer, left=0.35cm of est]  (Le) {标定与\\估计层};
-  \node[layer, left=0.35cm of exe]  (Lx) {执行层};
+  \node[layer, left=0.35cm of meas] (Lm) {Sensing};
+  \node[layer, left=0.35cm of est]  (Le) {Calibration\\\& estimation};
+  \node[layer, left=0.35cm of exe]  (Lx) {Execution};
   \coordinate (rsmid) at ($(ret)!0.5!(safe)$);
-  \node[layer, minimum height=3.0cm] (Lr) at (Lm.center |- rsmid) {重定向\\与\\安全层};
+  \node[layer, minimum height=3.0cm] (Lr) at (Lm.center |- rsmid) {Retargeting\\\& safety};
 
   % ---- 数据流箭头与信号
   \draw[flow] (human) -- (meas);
@@ -41,19 +42,19 @@
   \draw[flow] (est)  -- node[sig, right=2pt] (sh) {$\hat{\boldsymbol q}_{h,k}$} (ret);
   \draw[flow] (ret)  -- node[sig, right=2pt] (sr) {$\boldsymbol q_{\mathrm{ref},k}$} (safe);
   \draw[flow] (safe) -- node[sig, right=2pt] (sc) {$\boldsymbol q_{c,k}$} (exe);
-  \node[sig, below=0.25cm of exe] (sa) {编码器反馈 $\boldsymbol q_{\mathrm{act},k}$};
+  \node[sig, below=0.25cm of exe] (sa) {Encoder feedback $\boldsymbol q_{\mathrm{act},k}$};
   \draw[flow] (exe) -- (sa);
 
   % ---- 评价层（右列）
-  \coordinate (ex) at ($(meas.east)+(0.75cm,0)$);
+  \coordinate (ex) at ($(meas.east)+(0.6cm,0)$);
   \node[evalbox, anchor=west] (e1) at (ex |- sh)
-       {\textbf{(1) 人体估计误差}\\$\hat{\boldsymbol q}_{h}$ 与独立视觉参考比较};
+       {\textbf{(1) Human estimation error}\\$\hat{\boldsymbol q}_{h}$ vs.\ independent visual reference};
   \node[evalbox, anchor=west] (e2) at (ex |- sc)
-       {\textbf{(2) 保护修正量}\\$\boldsymbol q_{\mathrm{ref}}$ 与 $\boldsymbol q_{c}$ 比较};
+       {\textbf{(2) Safety correction}\\$\boldsymbol q_{\mathrm{ref}}$ vs.\ $\boldsymbol q_{c}$};
   \node[evalbox, anchor=west] (e3) at (ex |- sa)
-       {\textbf{(3) 真机执行误差}\\$\boldsymbol q_{c}$ 与 $\boldsymbol q_{\mathrm{act}}$ 比较};
+       {\textbf{(3) Robot tracking error}\\$\boldsymbol q_{c}$ vs.\ $\boldsymbol q_{\mathrm{act}}$};
   \node[evalbox, anchor=west, draw=black!45, fill=black!3] (log) at (ex |- meas)
-       {\textbf{全链路日志}\\原始位姿、标定参数、\\各级目标、安全事件、\\编码器反馈};
+       {\textbf{End-to-end logs}\\raw poses, calibration,\\targets at each stage,\\safety events, encoders};
 
   \draw[tap] (sh.east) -- (e1.west);
   \draw[tap] (sr.east) -| ($(e2.west)+(-0.3cm,0)$) -- (e2.west);
@@ -62,6 +63,6 @@
 
   \begin{scope}[on background layer]
     \node[draw=orange!70!black, dashed, rounded corners=4pt, fit=(log)(e1)(e2)(e3),
-          inner sep=6pt, label={[font=\small\bfseries, orange!50!black]above:评价层}] {};
+          inner sep=6pt, label={[font=\small\bfseries, orange!50!black]above:Evaluation}] {};
   \end{scope}
 \end{tikzpicture}

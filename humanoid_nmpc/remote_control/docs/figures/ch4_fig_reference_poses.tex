@@ -10,17 +10,17 @@
     \centering
     \IfFileExists{figures/ch4_pose_#1.jpg}%
       {\includegraphics[width=\linewidth,height=3.8cm,keepaspectratio]{figures/ch4_pose_#1.jpg}}%
-      {\fbox{\parbox[c][3.6cm][c]{0.9\linewidth}{\centering\scriptsize 待放入照片\\[0.3em]
+      {\fbox{\parbox[c][3.6cm][c]{0.9\linewidth}{\centering\scriptsize Photo placeholder\\[0.3em]
         {\ttfamily\tiny ch4\_pose\_\detokenize{#1}.jpg}\\[0.3em]#3}}}%
     \caption{#2}
   \end{subfigure}}
-\chFourPose{down}{DOWN}{大臂下垂，弯肘 $90^\circ$}\hfill
-\chFourPose{forward_30}{FORWARD\_30}{前举 $30^\circ$，弯肘}\hfill
-\chFourPose{forward_60}{FORWARD\_60}{前举 $60^\circ$，弯肘}\hfill
-\chFourPose{forward}{FORWARD}{前举 $90^\circ$，弯肘}\\[0.6em]
+\chFourPose{down}{DOWN}{upper arm down, elbow $90^\circ$}\hfill
+\chFourPose{forward_30}{FORWARD\_30}{forward $30^\circ$, elbow bent}\hfill
+\chFourPose{forward_60}{FORWARD\_60}{forward $60^\circ$, elbow bent}\hfill
+\chFourPose{forward}{FORWARD}{forward $90^\circ$, elbow bent}\\[0.6em]
 \def\chFourPoseW{0.30\linewidth}%
 \hspace*{\fill}%
-\chFourPose{sideways}{SIDEWAYS}{侧举 $90^\circ$，伸肘}\hfill
-\chFourPose{straight_down}{STRAIGHT\_DOWN}{下垂，伸肘}\hfill
-\chFourPose{straight_forward}{STRAIGHT\_FORWARD}{前举 $90^\circ$，伸肘}%
+\chFourPose{sideways}{SIDEWAYS}{sideways $90^\circ$, elbow straight}\hfill
+\chFourPose{straight_down}{STRAIGHT\_DOWN}{down, elbow straight}\hfill
+\chFourPose{straight_forward}{STRAIGHT\_FORWARD}{forward $90^\circ$, elbow straight}%
 \hspace*{\fill}

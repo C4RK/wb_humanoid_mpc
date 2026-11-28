@@ -16,15 +16,15 @@
   % ---- ROS 2 side (container)
   \node[stage=black!4] (in) {\textbf{Human estimate} $\hat{\boldsymbol q}_h$\\(Chapter 4)};
   \node[stage, below=0.45cm of in] (lim) {\textbf{URDF limits}\\Eq.~\eqref{eq:ch5_urdf_clipping}};
-  \node[stage, below=0.45cm of lim] (flt) {\textbf{Low-pass + rate limit}\\Eqs.~\eqref{eq:ch5_upstream_filter}--\eqref{eq:ch5_upstream_rate_limit}};
+  \node[stage, below=0.45cm of lim] (flt) {\textbf{\mbox{Low-pass} and rate limit}\\$\tau=0.06$ s, 2.5 rad/s};
   \node[stage, below=0.45cm of flt] (col) {\textbf{Torso collision projection}\\Eq.~\eqref{eq:ch5_roll_collision_projection}, $d_{\min}=25$ mm};
-  \node[stage=black!4, below=0.45cm of col] (udp) {\textbf{UDP} 127.0.0.1\\packet checks, Eq.~\eqref{eq:ch5_udp_packet}};
+  \node[stage=black!4, below=0.45cm of col] (udp) {\textbf{UDP} 127.0.0.1\\length, ID and value checks};
 
   % ---- host side (bridge)
-  \node[stage=green!8, right=2.6cm of in] (map) {\textbf{Relative / absolute map}\\Eqs.~\eqref{eq:ch5_relative_mapping}, \eqref{eq:ch5_absolute_mapping}};
-  \node[stage=green!8, below=0.45cm of map] (env) {\textbf{Take-over envelope}\\Eq.~\eqref{eq:ch5_takeover_envelope_clip}};
+  \node[stage=green!8, right=2.6cm of in] (map) {\textbf{Joint selection}\\unused joints hold\\take-over pose};
+  \node[stage=green!8, below=0.45cm of map] (env) {\textbf{Take-over envelope}\\clip around take-over pose};
   \node[stage=green!8, below=0.45cm of env] (rate) {\textbf{Command rate limit}\\Eq.~\eqref{eq:ch5_bridge_rate_limit}, 5 or 8$^\circ$/s};
-  \node[stage=green!8, below=0.45cm of rate] (lag) {\textbf{LAG-GUARD}\\Eq.~\eqref{eq:ch5_soft_tracking_threshold}};
+  \node[stage=green!8, below=0.45cm of rate] (lag) {\textbf{Lag guard}\\pause at $4^\circ$, stop at $5^\circ$};
   \node[stage=black!10, below=0.45cm of lag] (sdk) {\textbf{Arm SDK} PD + feed-forward\\$\to$ G1 left arm};
 
   \foreach \a/\b in {in/lim, lim/flt, flt/col, col/udp, map/env, env/rate, rate/lag, lag/sdk}

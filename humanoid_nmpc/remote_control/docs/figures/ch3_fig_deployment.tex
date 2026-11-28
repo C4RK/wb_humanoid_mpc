@@ -1,5 +1,6 @@
 % 图：部署与通信拓扑（TikZ）。需要：\usetikzlibrary{arrows.meta,positioning,fit,backgrounds,calc}
 \begin{tikzpicture}[
+  every node/.append style={execute at begin node={\hyphenpenalty=10000\exhyphenpenalty=10000}},
   font=\small,
   >={Stealth[length=2.2mm]},
   box/.style={draw=blue!55!black, rounded corners=2pt, fill=blue!7, align=center,
@@ -16,48 +17,48 @@
   \node[box, below=0.35cm of trk] (cal) {\texttt{dual\_calibration\_node}};
   \node[box, below=0.35cm of cal] (ret) {\texttt{dual\_retargeting\_node}};
   \node[box, below=0.35cm of ret] (udp) {\texttt{arm\_target\_udp\_sender}};
-  \node[box, below=0.35cm of udp, dashed] (sim) {NMPC + MuJoCo\\[-1pt]{\scriptsize 仅仿真模式运行}};
+  \node[box, below=0.35cm of udp, dashed] (sim) {MuJoCo simulation\\[-1pt]{\scriptsize simulation mode only}};
   \begin{scope}[on background layer]
     \node[draw=blue!55!black, fill=blue!2, rounded corners=4pt, inner sep=6pt, inner xsep=9pt,
           fit=(trk)(sim)] (docker) {};
   \end{scope}
   \node[font=\small\bfseries, blue!45!black, anchor=south west]
-       at ([yshift=1pt]docker.north west) {Docker 容器（ROS~2）};
+       at ([yshift=1pt]docker.north west) {Docker container (ROS~2)};
 
   % ---- 宿主机
-  \node[hbox, right=2.0cm of udp, align=center] (br)
-       {\texttt{g1\_arm\_sdk\_bridge.py}\\安全桥（唯一真机命令权限）};
+  \node[hbox, right=2.2cm of udp, align=center] (br)
+       {\texttt{g1\_arm\_sdk\_bridge.py}\\safety bridge\\(sole robot command authority)};
   \node[hbox, above=0.55cm of br] (sdk) {Unitree SDK / DDS};
   \begin{scope}[on background layer]
     \node[draw=green!45!black, fill=green!2, rounded corners=4pt, inner sep=6pt,
           fit=(br)(sdk)] (host) {};
   \end{scope}
   \node[font=\small\bfseries, green!35!black, anchor=south west]
-       at ([yshift=1pt]host.north west) {宿主机系统};
+       at ([yshift=1pt]host.north west) {Host system};
   \begin{scope}[on background layer]
     \node[draw=black!60, very thick, rounded corners=6pt, inner sep=8pt,
           fit=(docker)(host), yshift=4pt, inner ysep=13pt] (pc) {};
   \end{scope}
-  \node[font=\small\bfseries, anchor=north east] at ([xshift=-4pt,yshift=-3pt]pc.north east) {上位机};
+  \node[font=\small\bfseries, anchor=north east] at ([xshift=-4pt,yshift=-3pt]pc.north east) {Workstation};
 
   % ---- 外部设备
-  \node[dev, above=1.35cm of trk] (ap) {无线热点};
-  \node[dev, right=1.2cm of ap] (rx) {大臂、前臂接收器（电池供电）};
-  \node[dev, right=1.2cm of rx] (tx) {胸部发射器};
-  \node[dev, minimum height=2.0cm, right=1.8cm of host, align=center] (g1)
+  \node[dev, above=1.35cm of trk] (ap) {Wi-Fi hotspot};
+  \node[dev, right=1.2cm of ap] (rx) {Upper-arm and forearm\\receivers (battery)};
+  \node[dev, right=1.45cm of rx] (tx) {Chest transmitter};
+  \node[dev, minimum height=2.0cm, right=1.35cm of host, align=center] (g1)
        {Unitree G1\\[2pt]FSM 500\\Arm SDK};
 
   % ---- 连接
   \draw[link] (rx) -- node[lbl, above] {Wi-Fi} (ap);
-  \draw[densely dotted, thick, black!60] (tx) -- node[lbl, above] {交变磁场} (rx);
+  \draw[densely dotted, thick, black!60] (tx) -- node[lbl, above] {magnetic\\field} (rx);
   \draw[flow] (ap) -- node[lbl, right=2pt, pos=0.18] {TCP :801} (trk);
   \draw[flow] (trk) -- (cal);
   \draw[flow] (cal) -- (ret);
   \draw[flow] (ret) -- (udp);
   \draw[flow] (ret.west) -- ++(-0.22,0) |- ([xshift=-0.02cm]sim.west);
-  \draw[flow, very thick] (udp) -- node[lbl, above] {UDP 回环}
+  \draw[flow, very thick] (udp) -- node[lbl, above] {UDP loopback}
                                    node[lbl, below] {127.0.0.1:15000} (br);
-  \draw[link] (br) -- node[lbl, right] {SDK 调用} (sdk);
-  \draw[link, very thick] (host.east |- g1) -- node[lbl, above] {有线网卡}
+  \draw[link] (br) -- node[lbl, right] {SDK calls} (sdk);
+  \draw[link, very thick] (host.east |- g1) -- node[lbl, above] {Ethernet}
         node[lbl, below, font=\scriptsize\ttfamily] {rt/arm\_sdk\\LowState} (g1.west);
 \end{tikzpicture}

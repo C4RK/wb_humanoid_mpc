@@ -1,56 +1,82 @@
-% 图：大臂仿射位置--方向模型的几何解释（二维示意，TikZ）。
+% Figure: upper-arm affine position model. (a) intuition in a side view, (b) the model as a map
+% from unit directions to an ellipsoid (2D sketch). Needs: arrows.meta, positioning, calc, shapes.misc.
 \begin{tikzpicture}[
+  every node/.append style={execute at begin node={\hyphenpenalty=10000\exhyphenpenalty=10000}},
   font=\small,
   >={Stealth[length=2mm]},
   pt/.style={circle, fill=black, inner sep=1.2pt},
+  rx/.style={circle, fill=red!70!black, inner sep=1.6pt},
   meas/.style={circle, fill=red!70!black, inner sep=1.4pt},
   model/.style={cross out, draw=black, thick, minimum size=5pt, inner sep=0pt},
   lbl/.style={font=\footnotesize},
+  panel/.style={font=\small\bfseries, anchor=west},
 ]
-  % ---- 左：{B} 中的单位方向集合
-  \draw[thick, blue!55!black] (0,0) circle (1.2);
-  \node[pt, label={[lbl]below:$O$}] (O) at (0,0) {};
-  \draw[->, thick] (O) -- (-40:1.2) node[pt] (us) {};
-  \node[lbl, anchor=north west] at (-40:1.2) {${}^{B}\boldsymbol u_i^{*}$};
-  \draw[->, thick, green!45!black] (O) -- (70:1.2) node[pt, fill=green!45!black] {};
-  \node[lbl, text=green!40!black, anchor=south] at (70:1.25) {${}^{B}\hat{\boldsymbol u}$};
-  \node[lbl, align=center, text=blue!50!black] at (0,-1.75) {单位方向集合\\（$\{B\}$，$\lVert\boldsymbol u\rVert=1$）};
+  % ================= (a) side view =================
+  \node[panel] at (-2.6,1.9) {(a) Idea: the receiver moves around the shoulder (side view)};
+  \draw[rounded corners=6pt, fill=black!6, draw=black!40] (-1.0,0.35) rectangle (0.35,-3.1);
+  \draw[fill=black!6, draw=black!40] (-0.3,0.95) circle (0.42);
+  \node[pt] (S) at (0,0) {};
+  \node[lbl, anchor=east] at (-1.15,0.0) {shoulder};
+  \draw[black!50] (-1.15,0.0) -- (S);
+  \draw[densely dashed, red!60!black] (0,0) ++(-100:1.55) arc (-100:12:1.55);
+  \foreach \a in {-90,-60,-30,0} {
+    \draw[line width=2.2pt, blue!45!black, line cap=round] (S) -- (\a:2.05);
+    \node[rx] at (\a:1.55) {};
+  }
+  \node[lbl, anchor=north] at (-90:2.1) {DOWN};
+  \node[lbl, anchor=north west] at (-60:2.05) {FORWARD\_30};
+  \node[lbl, anchor=west] at (-30:2.1) {FORWARD\_60};
+  \node[lbl, anchor=west] at (0:2.1) {FORWARD};
+  % legend
+  \node[rx] at (5.0,-0.9) {};
+  \node[lbl, anchor=west] at (5.2,-0.9) {upper-arm receiver};
+  \draw[line width=2.2pt, blue!45!black] (4.85,-1.4) -- (5.15,-1.4);
+  \node[lbl, anchor=west] at (5.2,-1.4) {upper arm};
+  \draw[densely dashed, red!60!black, thick] (4.85,-1.9) -- (5.15,-1.9);
+  \node[lbl, anchor=west] at (5.2,-1.9) {receiver path: sphere around the shoulder};
 
-  % ---- 中：映射
-  \draw[->, thick] (1.9,0.35) -- node[above, lbl] {$\boldsymbol c+\boldsymbol M(\cdot)$} (4.1,0.35);
-  \draw[<-, thick, green!45!black] (1.9,-0.35) -- node[below, lbl, align=center]
-       {$\boldsymbol M^{-1}(\cdot-\boldsymbol c)$\\再归一化} (4.1,-0.35);
+  % ================= (b) the model =================
+  \begin{scope}[shift={(-0.6,-7.0)}]
+    \node[panel] at (-2.0,2.9) {(b) Model: unit directions $\to$ ellipsoid in the transmitter frame};
+    \draw[thick, blue!55!black] (0,0) circle (1.2);
+    \node[pt, label={[lbl]below:$O$}] (O) at (0,0) {};
+    \draw[->, thick] (O) -- (-40:1.2) node[pt] {};
+    \node[lbl, anchor=north west] at (-40:1.2) {${}^{B}\boldsymbol u_i^{*}$};
+    \draw[->, thick, green!45!black] (O) -- (70:1.2) node[pt, fill=green!45!black] {};
+    \node[lbl, text=green!40!black, anchor=south] at (70:1.25) {${}^{B}\hat{\boldsymbol u}$};
+    \node[lbl, text=blue!50!black] at (0,-1.75) {Unit directions in $\{B\}$};
 
-  % ---- 右：{T} 中的椭球轨迹
-  \begin{scope}[shift={(6.6,0)}, rotate=25]
-    \draw[thick, blue!55!black] (0,0) ellipse (2.0 and 1.2);
-    \draw[densely dashed, black!50] (-2.0,0) -- (2.0,0);
-    \draw[densely dashed, black!50] (0,-1.2) -- (0,1.2);
-    \node[lbl, black!60] at (1.15,0.18) {$\sigma_1$};
-    \node[lbl, black!60] at (0.18,-0.75) {$\sigma_2$};
-    \node[pt, label={[lbl]below left:$\boldsymbol c$}] (C) at (0,0) {};
-    % 参考样本：模型点与实测点
-    \node[model] (Mi) at (1.532,-0.771) {};
-    \node[meas] (Pi) at (1.80,-1.16) {};
-    \draw[red!70!black, thick] (Mi) -- (Pi);
-    % 在线：实测点、射线与重投影点
-    \coordinate (Ph) at (0.684,1.128);
-    \coordinate (Pu) at (0.889,1.466);
-    \draw[green!45!black, thin] (C) -- (Pu);
-    \node[pt, fill=green!45!black] at (Ph) {};
-    \node[meas] at (Pu) {};
-    \draw[green!35!black, very thick] (Ph) -- (Pu);
+    \draw[->, thick] (2.3,0.35) -- node[above, lbl, align=center] {calibration\\$\boldsymbol c+\boldsymbol M(\cdot)$} (4.6,0.35);
+    \draw[<-, thick, green!45!black] (2.3,-0.35) -- node[below, lbl, align=center, text=green!35!black]
+         {online\\$\boldsymbol M^{-1}(\cdot-\boldsymbol c)$\\and normalise} (4.6,-0.35);
+
+    \begin{scope}[shift={(7.2,0)}, rotate=25]
+      \draw[thick, blue!55!black] (0,0) ellipse (2.0 and 1.2);
+      \draw[densely dashed, black!50] (-2.0,0) -- (2.0,0);
+      \draw[densely dashed, black!50] (0,-1.2) -- (0,1.2);
+      \node[lbl, black!60] at (1.15,0.18) {$\sigma_1$};
+      \node[lbl, black!60] at (0.18,-0.75) {$\sigma_2$};
+      \node[pt, label={[lbl]below left:$\boldsymbol c$}] (C) at (0,0) {};
+      \node[model] (Mi) at (1.532,-0.771) {};
+      \node[meas] (Pi) at (1.80,-1.16) {};
+      \draw[red!70!black, thick] (Mi) -- (Pi);
+      \coordinate (Ph) at (0.684,1.128);
+      \coordinate (Pu) at (0.889,1.466);
+      \draw[green!45!black, thin] (C) -- (Pu);
+      \node[pt, fill=green!45!black] at (Ph) {};
+      \node[meas] at (Pu) {};
+      \draw[green!35!black, very thick] (Ph) -- (Pu);
+    \end{scope}
+    \node[lbl, anchor=west] at ($(7.2,0)+(25:1.532)+(115:-0.771)+(0.15,0.12)$)
+         {model point};
+    \node[lbl, anchor=north west, text=red!60!black, align=left] at ($(7.2,0)+(25:1.80)+(115:-1.16)+(0.05,0)$)
+         {measured ${}^{T}\boldsymbol p_{U,i}$,\\residual $\boldsymbol\varepsilon_i$};
+    \node[lbl, anchor=south, text=green!35!black] at ($(7.2,0)+(25:0.889)+(115:1.466)+(0,0.08)$)
+         {${}^{T}\boldsymbol p_U$ (measured online)};
+    \node[lbl, anchor=east, text=green!35!black] at ($(7.2,0)+(25:0.684)+(115:1.128)+(-0.12,-0.05)$)
+         {$\hat{\boldsymbol p}_U$};
+    \node[lbl, anchor=west, text=green!35!black] at ($(7.2,0)+(25:0.80)+(115:1.30)+(0.2,-0.05)$)
+         {$e_M$};
+    \node[lbl, text=blue!50!black] at (7.4,-2.3) {Ellipsoid of this installation in $\{T\}$};
   \end{scope}
-  % 标注（在旋转坐标系外放置，避免文字旋转）
-  \node[lbl, anchor=west] at ($(6.6,0)+(25:1.532)+(115:-0.771)+(0.15,0.12)$)
-       {$\boldsymbol c+\boldsymbol M\,{}^{B}\boldsymbol u_i^{*}$};
-  \node[lbl, anchor=north west, text=red!60!black] at ($(6.6,0)+(25:1.80)+(115:-1.16)+(0.05,0)$)
-       {${}^{T}\boldsymbol p_{U,i}$，残差 $\boldsymbol\varepsilon_i$};
-  \node[lbl, anchor=south, text=green!35!black] at ($(6.6,0)+(25:0.889)+(115:1.466)+(0,0.08)$)
-       {${}^{T}\boldsymbol p_U$（在线实测）};
-  \node[lbl, anchor=east, text=green!35!black] at ($(6.6,0)+(25:0.684)+(115:1.128)+(-0.12,-0.05)$)
-       {$\hat{\boldsymbol p}_U$};
-  \node[lbl, anchor=west, text=green!35!black] at ($(6.6,0)+(25:0.80)+(115:1.30)+(0.2,-0.05)$)
-       {$e_M$};
-  \node[lbl, align=center, text=blue!50!black] at (6.6,-1.95) {本次安装的椭球轨迹（$\{T\}$）};
 \end{tikzpicture}

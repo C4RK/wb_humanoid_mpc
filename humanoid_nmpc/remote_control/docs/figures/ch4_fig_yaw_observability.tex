@@ -1,5 +1,6 @@
-% 图：肩部 yaw 的平面投影求解及直臂不可观测性（三栏，TikZ）。
+% 图：直臂状态下肩部 yaw 的不可观测性（两栏，TikZ）。
 \begin{tikzpicture}[
+  every node/.append style={execute at begin node={\hyphenpenalty=10000\exhyphenpenalty=10000}},
   font=\small,
   >={Stealth[length=2mm]},
   lbl/.style={font=\footnotesize},
@@ -7,28 +8,15 @@
   joint/.style={circle, fill=black!55, inner sep=1.3pt},
   subcap/.style={font=\small, anchor=north, align=center},
 ]
-  % =========================== (a) 法平面投影
-  \begin{scope}
-    \draw[densely dashed, black!45, fill=black!3] (0,0) circle (1.55);
-    \draw[thick] (0,0) circle (0.13); \fill (0,0) circle (0.04);
-    \node[lbl, anchor=north, align=center] at (0,-0.18) {${}^{B}\hat{\boldsymbol u}$\\（指向读者）};
-    \draw[->, very thick, black!60] (0,0) -- (90:1.4) node[above, lbl] {$\boldsymbol f_{0,\perp}$};
-    \draw[->, very thick, blue!70!black] (0,0) -- (35:1.4) node[right, lbl] {$\boldsymbol f_{\perp}$};
-    \draw[->, red!65!black, thick] (90:0.8) arc (90:35:0.8);
-    \node[lbl, text=red!60!black] at (62:1.05) {$q_y$};
-    \node[lbl, black!55] at (-0.95,1.3) {法平面};
-    \node[subcap] at (0,-2.95) {(a) 大臂法平面内的投影};
-  \end{scope}
-
   % =========================== (b) 弯肘 vs 伸直
-  \begin{scope}[shift={(3.2,1.4)}]
+  \begin{scope}[shift={(0,1.4)}]
     % 弯肘
     \coordinate (S1) at (0,0); \coordinate (E1) at (0,-1.6); \coordinate (W1) at (1.3,-1.6);
     \draw[limb] (S1) -- (E1); \draw[limb] (E1) -- (W1);
     \node[joint] at (S1) {}; \node[joint] at (E1) {};
     \draw[->, thick, blue!70!black] ($(E1)+(0,-0.35)$) -- ($(W1)+(0,-0.35)$);
     \node[lbl, text=blue!60!black] at ($(E1)!0.5!(W1)+(0,-0.62)$) {$\lVert\boldsymbol f_\perp\rVert\approx1$};
-    \node[lbl, align=center, anchor=north] at (0.55,-3.2) {弯肘：$o_y\approx1$\\$q_y$、$q_w$ 可分辨};
+    \node[lbl, align=center, anchor=north] at (0.55,-3.2) {\scriptsize Bent: $o_y\approx1$,\\\scriptsize $q_y$, $q_w$ separable};
 
     % 伸直
     \coordinate (S2) at (3.0,0); \coordinate (E2) at (3.0,-1.6); \coordinate (W2) at (3.0,-3.0);
@@ -39,12 +27,12 @@
     \node[lbl, text=red!60!black, anchor=west] at ($(S2)+(0.35,-0.55)$) {$q_y$};
     \draw[->, thick, orange!80!black] ($(W2)+(-0.32,0.45)$) arc (200:520:0.32 and 0.1);
     \node[lbl, text=orange!70!black, anchor=west] at ($(W2)+(0.35,0.45)$) {$q_w$};
-    \node[lbl, align=center, anchor=north] at (3.0,-3.2) {伸直：$o_y\to0$\\仅得 $q_y+q_w$};
-    \node[subcap] at (1.6,-4.35) {(b) 弯肘与伸直};
+    \node[lbl, align=center, anchor=north] at (3.0,-3.2) {\scriptsize Straight: $o_y\to0$,\\\scriptsize only $q_y{+}q_w$};
+    \node[subcap] at (1.6,-4.35) {(a) Bent vs.\ straight elbow};
   \end{scope}
 
   % =========================== (c) o_y 曲线
-  \begin{scope}[shift={(8.9,-1.1)}]
+  \begin{scope}[shift={(5.6,-1.1)}]
     \def\xs{22.5} \def\ys{2.4}
     \fill[red!8] ({25.84/\xs},0) rectangle ({90/\xs},{1.05*\ys});
     \fill[green!8] (0,0) rectangle ({25.84/\xs},{1.05*\ys});
@@ -56,8 +44,8 @@
     \draw[densely dashed, black!50] ({25.84/\xs},0) -- ({25.84/\xs},{1.05*\ys});
     \draw[very thick, blue!70!black, domain=0:90, samples=60] plot ({\x/\xs},{\ys*cos(\x)});
     \node[lbl, text=blue!60!black, anchor=south] at ({62/\xs},{1.07*\ys}) {$o_y=|\cos q_{e,g}|$};
-    \node[font=\scriptsize, text=green!35!black, align=center] at ({12.5/\xs},{0.32*\ys}) {更新\\$q_y,q_w$};
-    \node[font=\scriptsize, text=red!55!black, align=center] at ({47/\xs},{0.25*\ys}) {保持\\最后可靠值};
-    \node[subcap] at ({45/\xs},-1.85) {(c) yaw 可观测度与冻结阈值};
+    \node[font=\scriptsize, text=green!35!black, align=center] at ({12.5/\xs},{0.32*\ys}) {update\\$q_y,q_w$};
+    \node[font=\scriptsize, text=red!55!black, align=center] at ({47/\xs},{0.25*\ys}) {hold last\\reliable value};
+    \node[subcap] at ({45/\xs},-1.85) {(b) Yaw observability and\\freeze threshold};
   \end{scope}
 \end{tikzpicture}

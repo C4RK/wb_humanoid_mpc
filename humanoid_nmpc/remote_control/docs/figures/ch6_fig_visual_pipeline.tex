@@ -1,4 +1,4 @@
-% Figure: two-phone visual reference pipeline and held-out time split (TikZ, English labels).
+% Figure: two-phone visual reference pipeline and validation time split (TikZ, English labels).
 % Needs: tikz with arrows.meta, positioning, calc.
 \begin{tikzpicture}[
   font=\footnotesize,
@@ -17,8 +17,8 @@
   \node[box=blue!6, right=0.45cm of det] (pnp) {\textbf{IPPE PnP}\\per camera\\58 mm markers};
   \node[box=blue!6, right=0.45cm of pnp] (fuse) {\textbf{Stereo fusion}\\common 5 Hz\\marker track};
   \node[box=orange!12, below=0.7cm of fuse] (sync) {\textbf{Time map}\\$t_A=1.00075\,t_{EM}$\\${}+35.90$ s};
-  \node[box=orange!12, below=0.7cm of pnp] (fit) {\textbf{Fit blocks only}\\marker axes, $R_{\mathrm{cam}\to B}$\\elbow gain/offset};
-  \node[box=green!10, below=0.7cm of det] (eval) {\textbf{Held-out blocks}\\$e_u$, $e_f$, $e_e$\\983 samples};
+  \node[box=orange!12, below=0.7cm of pnp] (fit) {\textbf{Fit periods only}\\marker axes, $R_{\mathrm{cam}\to B}$\\elbow gain/offset};
+  \node[box=green!10, below=0.7cm of det] (eval) {\textbf{Validation periods}\\$e_u$, $e_f$, $e_e$\\983 samples};
   \node[box, below=0.7cm of cam] (em) {\textbf{EM log}, 50 Hz\\$\hat{\boldsymbol u}$, $\hat{\boldsymbol f}$, $\theta_e$};
 
   \foreach \a/\b in {cam/det, det/pnp, pnp/fuse, fuse/sync, sync/fit, fit/eval}
@@ -46,9 +46,9 @@
     }
     \node[font=\scriptsize, anchor=west] at ({306*\sc+0.1},0.19) {EM time (s)};
     \fill[orange!45] (0,-0.75) rectangle (0.3,-0.55);
-    \node[font=\scriptsize, anchor=west] at (0.35,-0.65) {fit block (every third 10 s block; 463 samples)};
+    \node[font=\scriptsize, anchor=west] at (0.35,-0.65) {fit period (every third 10 s block; 463 samples)};
     \fill[green!30] (6.9,-0.75) rectangle (7.2,-0.55);
-    \node[font=\scriptsize, anchor=west] at (7.25,-0.65) {held-out block (983 samples)};
+    \node[font=\scriptsize, anchor=west] at (7.25,-0.65) {validation period (983 samples)};
     \node[font=\small, anchor=north west] at (-0.05,-0.9) {(b) Temporal split};
   \end{scope}
 \end{tikzpicture}

@@ -1,0 +1,44 @@
+% English thesis main file. Chapters are added here as they are translated.
+% Overleaf: Menu -> Settings -> Compiler -> pdfLaTeX or XeLaTeX
+\documentclass[12pt,openany]{book}
+
+\usepackage[a4paper,margin=2.5cm]{geometry}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{enumitem}
+\usepackage{graphicx}
+\usepackage{subcaption}
+\usepackage{algorithm}
+\usepackage{algpseudocode}
+\makeatletter\@addtoreset{algorithm}{chapter}\makeatother
+\renewcommand{\thealgorithm}{\thechapter.\arabic{algorithm}}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,fit,backgrounds,calc,shapes.misc}
+\usepackage{url}
+\usepackage[hidelinks]{hyperref}
+
+\begin{document}
+
+\frontmatter
+\tableofcontents
+
+\mainmatter
+% \input{thesis_chapter1_en.tex}
+% \input{thesis_chapter2_en.tex}
+\setcounter{chapter}{2}% remove once chapters 1 and 2 are translated
+\input{thesis_chapter3_en.tex}
+% \input{thesis_chapter4_en.tex}
+% \input{thesis_chapter5_en.tex}
+% \input{thesis_chapter6_en.tex}
+% \input{thesis_chapter7_en.tex}
+
+% \appendix
+% \input{thesis_appendix_en.tex}
+
+\backmatter
+\bibliographystyle{unsrt}
+\bibliography{thesis_references}
+
+\end{document}
