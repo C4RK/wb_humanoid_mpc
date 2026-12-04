@@ -11,9 +11,9 @@
 本章共完成四项实验：(1) 10 次重复佩戴标定，检验每次重新安装设备后能否得到可用的标定参数；
 (2) 双手机视觉对比实验，比较电磁估计与视觉测得的大臂方向、前臂方向和肘角；(3) 在一段
 记录动作上评价躯干碰撞保护；(4) 在 G1 真机上分别进行静止保持、$5^\circ$/s 动态跟随和
-$8^\circ$/s 动态跟随实验，每种条件重复 3 次。相机标定、方形标记检测和一致性分析分别采用
-Zhang 标定法、AprilTag/ArUco 和 Bland-Altman 方法
-~\cite{zhang2000flexible,olson2011apriltag,garrido2014aruco,bland1986statistical}。
+$8^\circ$/s 动态跟随实验，每种条件重复 3 次。此外，还在 G1 上进行了一次任务级演示。相机标定、方形标记检测和一致性分析分别采用
+Zhang 标定法、ArUco 和 Bland-Altman 方法
+~\cite{zhang2000flexible,garrido2014aruco,bland1986statistical}。
 
 实验对象为一名操作者的左臂。实验设备包括胸部电磁发射器、大臂和前臂各一只接收器、两部
 固定手机、两个 ArUco 标记和 Unitree G1。设备移动或数据无法对时的记录整段不参与统计。
@@ -25,7 +25,7 @@ Zhang 标定法、AprilTag/ArUco 和 Bland-Altman 方法
 
 共进行 10 次标定。每次标定前完全拆下并重新佩戴设备，然后依次执行静态检查、接收器身份
 确认、前臂转掌轴辨识，以及 7 类参考姿势（手臂下垂、不同角度前举、侧举及直臂姿势）。
-每类姿势重复 3 次，因此每次标定共采集 21 组参考位姿。标定能否保存由第~\ref{chap:adaptive_calibration_arm_estimation}~章
+每类姿势重复 3 次，因此每次标定共记录 21 组参考位姿。标定能否保存由第~\ref{chap:adaptive_calibration_arm_estimation}~章
 的质量检查决定：大臂和前臂方向最大残差分别不超过 $15^\circ$ 和 $20^\circ$；静态位置
 均方根误差（RMSE）宜低于 3 mm，超出时给出警告。
 
@@ -63,10 +63,6 @@ Zhang 标定法、AprilTag/ArUco 和 Bland-Altman 方法
   略高于 3 mm，给出警告；方向残差在允许范围内，标定正常保存。}
 \end{table}
 
-10 次标定中，大臂和前臂静态位置均方根误差分别为 $1.13\pm0.30$ mm 和 $2.21\pm0.55$ mm，
-参考方向最大残差分别为 $12.30\pm2.60^\circ$ 和 $15.07\pm1.97^\circ$（均值$\pm$标准差）。
-图~\ref{fig:ch6_calibration_quality}给出逐次结果。
-
 \begin{figure}[htbp]
   \centering
   \includegraphics[width=\linewidth]{figures/em_formal_calibration_quality.pdf}
@@ -74,20 +70,68 @@ Zhang 标定法、AprilTag/ArUco 和 Bland-Altman 方法
   \label{fig:ch6_calibration_quality}
 \end{figure}
 
-结果表明，按照固定的佩戴和标定流程，每次重新佩戴后都能得到可用的标定参数。大臂方向残差
-是最接近上限的指标：第 3、9 次分别为 $14.79^\circ$ 和 $14.89^\circ$，因此佩戴质量变差时
-大臂会最先导致标定失败。肘角修正将参考点上的肘角均方根误差从 $12.95\pm1.86^\circ$ 降至
-$4.80\pm2.20^\circ$。
+图~\ref{fig:ch6_calibration_quality}(a)(b) 中，大臂和前臂的静态位置均方根误差分别为
+$1.13\pm0.30$ mm 和 $2.21\pm0.55$ mm，方向最大残差分别为 $12.30\pm2.60^\circ$ 和
+$15.07\pm1.97^\circ$（均值$\pm$标准差），除第 10 次前臂静态位置略超 3 mm 外均在限值以内。
+大臂方向残差最接近上限，第 3、9 次分别为 $14.79^\circ$ 和 $14.89^\circ$，佩戴质量变差时
+大臂会最先导致标定失败。图~\ref{fig:ch6_calibration_quality}(d) 中，肘角修正将参考点上的
+肘角均方根误差从 $12.95\pm1.86^\circ$ 降至 $4.80\pm2.20^\circ$。
 
 \section{双手机视觉对比实验}
 \label{sec:ch6_visual}
 
 \subsection{方法}
 
-两个 ArUco 标记分别与大臂、前臂接收器固定在同一刚性支架上。两部固定手机从不同角度
-拍摄操作者左臂，同时记录电磁数据，总时长约 306 s，动作包括直臂下垂、前举、侧举、斜向
-抬举和不同程度的屈伸肘。两部手机事先完成相机标定（重投影误差均低于 1 pixel）。视频中
-检测标记并求解其姿态，融合两部手机的结果后得到 5 Hz 的视觉轨迹。
+视觉测量使用两个 ArUco 标记和一块 ChArUco 标定板（图~\ref{fig:ch6_visual_markers}）。
+两个标记的黑色外框边长为 60 mm，ID 10 贴在大臂，ID 20 贴在前臂，各自与对应的电磁接收器
+固定在同一刚性支架上。标定板由 $8\times6$ 个 40 mm 方格组成，总尺寸为 $320\times240$ mm，
+用于标定每部手机的相机参数和两部手机之间的相对位置。
+
+\begin{figure}[htbp]
+  \centering
+  \begin{subfigure}[b]{0.2\linewidth}
+    \centering
+    \includegraphics[width=\linewidth]{figures/ch6_aruco_id10.png}
+    \caption{ID 10，大臂}
+  \end{subfigure}\hspace{0.03\linewidth}
+  \begin{subfigure}[b]{0.2\linewidth}
+    \centering
+    \includegraphics[width=\linewidth]{figures/ch6_aruco_id20.png}
+    \caption{ID 20，前臂}
+  \end{subfigure}\hspace{0.05\linewidth}
+  \begin{subfigure}[b]{0.4\linewidth}
+    \centering
+    \includegraphics[width=\linewidth]{figures/ch6_charuco_board.png}
+    \caption{ChArUco 标定板}
+  \end{subfigure}
+  \caption{视觉对比实验使用的标记和标定板}
+  \label{fig:ch6_visual_markers}
+\end{figure}
+
+两部手机固定在不同位置，从不同角度拍摄左臂，布置和现场如
+图~\ref{fig:ch6_visual_setup} 所示。拍摄的同时记录电磁数据，总时长约 306 s，动作包括直臂
+下垂、前举、侧举、斜向抬举和不同程度的屈伸肘。两部手机事先完成相机标定（重投影误差均低于
+1 pixel）。视频中检测标记并求解其姿态，融合两部手机的结果后得到 5 Hz 的视觉轨迹。
+
+\begin{figure}[htbp]
+  \centering
+  \begin{subfigure}[t]{0.48\linewidth}
+    \centering
+    \includegraphics[width=\linewidth]{figures/ch6_two_phone_setup.jpg}
+    \caption{两部手机的布置}
+  \end{subfigure}\hfill
+  \begin{subfigure}[t]{0.48\linewidth}
+    \centering
+    \IfFileExists{figures/ch6_visual_operator.jpg}%
+      {\includegraphics[width=\linewidth]{figures/ch6_visual_operator.jpg}}%
+      {\fbox{\parbox[c][5cm][c]{0.92\linewidth}{\centering\small 待放入照片\\[0.4em]
+        {\ttfamily\footnotesize ch6\_visual\_operator.jpg}\\[0.4em]
+        操作者佩戴接收器和标记，能看清两个标记}}}
+    \caption{实验现场}
+  \end{subfigure}
+  \caption{双手机视觉对比实验的布置}
+  \label{fig:ch6_visual_setup}
+\end{figure}
 
 两部手机之间以及视觉与电磁数据之间的时间关系为
 \begin{align}
@@ -153,9 +197,15 @@ $e_e$ 分别为
 \begin{figure}[htbp]
   \centering
   \includegraphics[width=\linewidth]{figures/visual_truth_v02_elbow.pdf}
-  \caption{电磁与视觉测得的肘角}
+  \caption{电磁与双手机视觉测得的肘角}
   \label{fig:ch6_visual_elbow}
 \end{figure}
+
+图~\ref{fig:ch6_visual_elbow}(a) 中两条肘角曲线基本重合，浅橙色区间为拟合时间段。
+图~\ref{fig:ch6_visual_elbow}(b) 中 76\% 的验证样本误差低于 $5^\circ$，较大的误差集中在
+240 s 之后的快速屈伸和中间角度动作中。灰点为两种系统同时处于 $0^\circ$ 或 $90^\circ$ 限位的
+133 个样本，误差为零；去掉这些样本后，肘角均方根误差和 P95 分别为 $4.54^\circ$ 和
+$9.54^\circ$。
 
 \begin{figure}[htbp]
   \centering
@@ -164,23 +214,28 @@ $e_e$ 分别为
   \label{fig:ch6_visual_direction}
 \end{figure}
 
-两种肘角都限制在 $[0^\circ,90^\circ]$ 内，有 133 个验证样本（13.5\%）两者同时处于限位，
-误差为零（图~\ref{fig:ch6_visual_elbow}）。去掉这些样本后，肘角均方根误差和 P95 分别为
-$4.54^\circ$ 和 $9.54^\circ$，作为更保守的结果。图~\ref{fig:ch6_visual_ba}的
-Bland-Altman 分析~\cite{bland1986statistical}显示，电磁相对视觉的平均偏差为
-$+0.50^\circ$，95\% 一致性界限为 $-7.73^\circ$～$+8.72^\circ$，说明拟合时间段确定的
-零点和增益在验证时间段中没有明显漂移。
+图~\ref{fig:ch6_visual_direction}(a) 中，前臂误差在大部分时间低于大臂，超过 $20^\circ$ 的只有
+约 50 s 处的一个短暂尖峰。图~\ref{fig:ch6_visual_direction}(b) 为累积分布，曲线越靠左误差
+越小；前臂曲线整体位于大臂左侧，两条曲线在 50\% 和 95\% 处分别对应表~\ref{tab:ch6_visual_results}
+中的中位数和 P95。
 
 \begin{figure}[htbp]
   \centering
   \includegraphics[width=\linewidth]{figures/visual_truth_v02_bland_altman.pdf}
-  \caption{肘角一致性分析}
+  \caption{验证样本肘角的一致性}
   \label{fig:ch6_visual_ba}
 \end{figure}
 
-大臂方向误差最大，因为它直接依赖坐标系对齐，同时视觉参考自身也有误差（两部手机对同一
-标记方向的差异中位数约为 $5^\circ$～$7^\circ$）。肘角只取决于两肢段的相对夹角，不受共同
-坐标旋转影响，因此误差最小。
+图~\ref{fig:ch6_visual_ba}(a) 中大部分点沿对角线分布，两种肘角一致。
+图~\ref{fig:ch6_visual_ba}(b) 为 Bland-Altman 图~\cite{bland1986statistical}，纵轴为电磁减视觉
+的差值。平均差为 $+0.50^\circ$，说明两者没有整体偏移；95\% 一致性界限为
+$-7.73^\circ$～$+8.72^\circ$。靠近 $0^\circ$ 和 $90^\circ$ 的斜向点带是限位造成的。
+
+三项指标中大臂方向误差最大。大臂方向由接收器位置经仿射模型求得，大臂软组织较多，接收器
+相对骨骼的移动会直接进入结果；视觉参考本身也有误差，两部手机对同一标记方向的差异中位数约为
+$5^\circ$～$7^\circ$。肘角只取决于大臂和前臂之间的夹角，不受两者共同的坐标旋转影响，因此
+误差最小。
+
 
 \section{躯干碰撞保护}
 \label{sec:ch6_collision}
@@ -193,10 +248,9 @@ roll 修正量，因此可以在同一帧上比较保护前后的结果。评价
 
 \subsection{结果}
 
-记录共 8460 帧、173.90 s。保护前有 4492 帧（53.10\%）间隙低于 25 mm，最小间隙为
-$-3.70$ mm；保护后最小间隙为 25.00 mm，没有低于 25 mm 或穿入的帧
-（表~\ref{tab:ch6_collision_results}）。介入帧中肩 roll 修正量中位数为 $2.84^\circ$，
-最大值为 $14.27^\circ$。
+记录共 8460 帧、173.90 s，结果见表~\ref{tab:ch6_collision_results}。保护前有 4492 帧
+（53.10\%）间隙低于 25 mm，最小间隙为 $-3.70$ mm；保护后最小间隙为 25.00 mm，没有低于
+25 mm 或穿入的帧。
 
 \begin{table}[htbp]
   \centering
@@ -218,13 +272,15 @@ $-3.70$ mm；保护后最小间隙为 25.00 mm，没有低于 25 mm 或穿入的
 \begin{figure}[htbp]
   \centering
   \includegraphics[width=\linewidth]{figures/collision_guard_clearance.pdf}
-  \caption{碰撞保护前后的躯干间隙与肩 roll 修正量}
+  \caption{碰撞保护前后的最小躯干间隙和肩 roll 修正量}
   \label{fig:ch6_collision_guard}
 \end{figure}
 
-如图~\ref{fig:ch6_collision_guard}所示，持续贴身时修正量稳定在约 $3^\circ$。超过
-$5^\circ$ 的 6 个尖峰中有 5 个出现在短暂记录中断后的第一帧，唯一的穿入帧也在其中，
-说明最大的修正来自数据恢复时目标的一次跳变，而不是连续动作本身。
+图~\ref{fig:ch6_collision_guard}(a) 中，手臂离开身体时保护前后两条曲线重合；手臂贴近身体时，
+保护前的间隙降到 25 mm 以下，保护后的间隙停在 25 mm 虚线上。图~\ref{fig:ch6_collision_guard}(b)
+中，持续贴身时肩 roll 修正量约为 $3^\circ$（中位数 $2.84^\circ$）。超过 $5^\circ$ 的 6 个尖峰中
+有 5 个出现在记录中断（灰色竖条）后的第一帧，唯一的穿入帧也在其中，说明最大的修正来自数据
+恢复时目标的一次跳变，而不是连续动作本身。
 
 \section{G1 真机执行性能}
 \label{sec:ch6_g1}
@@ -299,13 +355,12 @@ roll 使用峰值 $3\,\mathrm{N\!\cdot\!m}$ 的重力前馈，肘关节没有重
 
 \subsection{跟踪结果}
 
-9 次实验共 81009 帧、27 min，结果见表~\ref{tab:ch6_g1_results}和
-图~\ref{fig:ch6_g1_error_summary}。
+9 次实验共 81009 帧、27 min，各关节误差见表~\ref{tab:ch6_g1_results}。
 
 \begin{table}[htbp]
   \centering
   \scriptsize
-  \caption{G1 跟踪误差（均值$\pm$标准差，单位：$^\circ$）}
+  \caption{G1 跟踪误差（RMSE/P95，三次重复的均值$\pm$标准差，单位：$^\circ$）}
   \label{tab:ch6_g1_results}
   \resizebox{\linewidth}{!}{%
   \begin{tabular}{@{}lrrrrrr@{}}
@@ -338,11 +393,10 @@ roll 使用峰值 $3\,\mathrm{N\!\cdot\!m}$ 的重力前馈，肘关节没有重
   \label{fig:ch6_g1_error_summary}
 \end{figure}
 
-所有关节的均方根误差均低于 $1.81^\circ$，P95 低于 $2.27^\circ$，最大误差不超过
-$3.16^\circ$。最大速度从 $5^\circ$/s 提高到 $8^\circ$/s 后，误差没有明显增加。误差主要是
-稳态偏差：肩 pitch、肩 roll 和肘关节的平均误差在各条件下基本不变，偏差占均方误差的
-70\%～99\%（图~\ref{fig:ch6_g1_timeseries}）。肘关节没有重力前馈，因此在静止保持中误差
-最大。若要进一步降低误差，应优先补偿稳态偏差。
+图~\ref{fig:ch6_g1_error_summary}(a)(b) 中，所有关节的均方根误差均低于 $1.81^\circ$，P95
+低于 $2.27^\circ$，最大误差不超过 $3.16^\circ$；最大速度从 $5^\circ$/s 提高到 $8^\circ$/s 后，
+误差没有明显增加。图~\ref{fig:ch6_g1_error_summary}(c) 中，肩 pitch、肩 roll 和肘关节的平均
+误差在各条件下基本不变，说明误差主要是稳态偏差。
 
 \begin{figure}[htbp]
   \centering
@@ -350,6 +404,10 @@ $3.16^\circ$。最大速度从 $5^\circ$/s 提高到 $8^\circ$/s 后，误差没
   \caption{$5^\circ$/s 与 $8^\circ$/s 跟随的代表性试次}
   \label{fig:ch6_g1_timeseries}
 \end{figure}
+
+图~\ref{fig:ch6_g1_timeseries} 中每个关节下方的窄条为误差 $q_d-q_{\mathrm{act}}$，范围为
+$\pm3.5^\circ$。误差曲线大部分时间偏在零线一侧，肩 pitch、肩 roll 和肘关节的偏差占均方误差的 70\%～99\%。肘关节没有重力前馈，因此在静止保持中误差最大。
+若要进一步降低误差，应优先补偿稳态偏差。
 
 各关节的安全裁剪率均低于 5\%（表~\ref{tab:ch6_g1_clipping}），肘关节从未被裁剪。
 
@@ -372,16 +430,16 @@ $3.16^\circ$。最大速度从 $5^\circ$/s 提高到 $8^\circ$/s 后，误差没
   \end{tabular}
 \end{table}
 
-目标年龄分布见图~\ref{fig:ch6_target_age}。中位数约为 1 ms，大多数控制周期都能得到刚到达
-的目标；20 ms 处的台阶表示桥接端有一个 50 Hz 周期没有收到新数据。最长目标年龄约为
-400 ms，低于 750 ms 的超时阈值，因此 9 次实验均未触发超时停止。
-
 \begin{figure}[htbp]
   \centering
   \includegraphics[width=\linewidth]{figures/g1_formal_target_age_cdf.pdf}
   \caption{G1 实验中的目标年龄分布}
   \label{fig:ch6_target_age}
 \end{figure}
+
+图~\ref{fig:ch6_target_age}(a) 中，目标年龄中位数约为 1 ms，大多数控制周期都能得到刚到达的
+目标；20 ms 处的台阶表示桥接端有一个 50 Hz 周期没有收到新数据。图~\ref{fig:ch6_target_age}(b)
+中，最长目标年龄约为 400 ms，低于 750 ms 的超时阈值，9 次实验均未触发超时停止。
 
 开发过程中共保存 135 份真机日志（包括对齐、中止和不同关节组合），其总体统计见
 表~\ref{tab:ch6_all_logs}。
@@ -404,3 +462,29 @@ $3.16^\circ$。最大速度从 $5^\circ$/s 提高到 $8^\circ$/s 后，误差没
     \bottomrule
   \end{tabularx}
 \end{table}
+
+\section{任务级演示}
+\label{sec:ch6_task_demo}
+
+关节跟踪实验评价的是各关节的误差，没有回答机器人手部能否到达空间中的一个目标。为此设计了
+任务级演示，如图~\ref{fig:ch6_task_demo} 所示。操作者前方的轻质细杆上固定第二套电磁系统的
+发射端，作为静止目标；与其配对的接收端固定在 G1 左手上。这一对设备直接给出手部接收端相对目标
+发射端的位置，因而可以得到手部与目标之间的距离：距离低于设定阈值并保持一段时间，即可判定一次
+到达。操作者身上仍佩戴原来的一个发射端和两个接收端，用于遥操作。
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.7\linewidth]{figures/ch6_task_demo.jpg}
+  \caption{任务级演示现场}
+  \label{fig:ch6_task_demo}
+\end{figure}
+
+演示进行了多次，每次的过程相同。操作者佩戴设备并完成安装标定后，G1 在官方站立模式和吊架
+保护下保持站立，桥接器经渐进接管接管左臂。操作者从左臂自然下垂的 DOWN 姿态开始，
+随后移动左臂，带动机器人手部去寻找目标；过程中操作者观察机器人手部与细杆的相对位置并据此调整
+自己的手臂，使手部接收端靠近细杆上的发射端，再尝试在该位置保持不动。结束时操作者放下左臂，
+桥接器经渐进释放把左臂交还给官方控制器。
+
+演示中，机器人手部可以移动到目标附近，但在保持阶段一直有可见的晃动，难以稳定停在目标处。
+本次演示没有记录手部与目标之间的距离和时间，因此无法按上述阈值判定是否到达，也不对成功率和
+完成时间作定量评价。

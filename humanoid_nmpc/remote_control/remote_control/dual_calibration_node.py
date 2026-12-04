@@ -32,6 +32,12 @@ from remote_control.dual_retargeting_kinematics import (
     rotation_error_deg,
     select_rotation_convention,
 )
+from remote_control.arm_side import (
+    SIDE_POSE_TOPICS,
+    check_side,
+    mirror_position,
+    mirror_rotation,
+)
 from remote_control.retargeting_kinematics import (
     FOREARM_ZERO_AXIS,
     UPPER_ARM_ZERO_AXIS,
@@ -43,6 +49,16 @@ from remote_control.retargeting_kinematics import (
 DUAL_CALIBRATION_FILE = (
     '/wb_humanoid_mpc_ws/src/wb_humanoid_mpc/'
     'humanoid_nmpc/remote_control/config/wmet_dual_calibration.yaml')
+# The right arm is calibrated in the mirrored (left-equivalent) frame, see
+# arm_side.py, and stored in its own file.
+RIGHT_DUAL_CALIBRATION_FILE = (
+    '/wb_humanoid_mpc_ws/src/wb_humanoid_mpc/'
+    'humanoid_nmpc/remote_control/config/wmet_dual_calibration_right.yaml')
+
+
+def dual_calibration_file(side: str = 'left') -> str:
+    return (RIGHT_DUAL_CALIBRATION_FILE if check_side(side) == 'right'
+            else DUAL_CALIBRATION_FILE)
 CALIBRATION_LOG_DIR = '/wb_humanoid_mpc_ws/calibration_logs'
 
 STATIC_SECONDS = 4.0
@@ -150,17 +166,25 @@ def load_dual_calibration(path: str = DUAL_CALIBRATION_FILE) -> dict:
 class DualCalibrationNode(Node):
     def __init__(self):
         super().__init__('dual_calibration_node')
+        self.declare_parameter('arm_side', 'left')
+        self.arm_side = check_side(self.get_parameter('arm_side').value)
+        self.mirror_input = self.arm_side == 'right'
+        self.calibration_file = dual_calibration_file(self.arm_side)
         self._pair_lock = threading.Lock()
         self._latest_pair = None
         self._pending_upper = {}
         self._pending_forearm = {}
 
+        upper_topic, forearm_topic = SIDE_POSE_TOPICS[self.arm_side]
         self.create_subscription(
-            PoseStamped, '/em/upper_arm_pose', self._on_upper_pose, 20)
+            PoseStamped, upper_topic, self._on_upper_pose, 20)
         self.create_subscription(
-            PoseStamped, '/em/forearm_pose', self._on_forearm_pose, 20)
+            PoseStamped, forearm_topic, self._on_forearm_pose, 20)
         self.get_logger().info(
-            'Dual calibration node started; waiting for synchronized receiver topics.')
+            f'Dual calibration node started for the {self.arm_side.upper()} arm '
+            f'({upper_topic}, {forearm_topic}'
+            + ('; poses mirrored to the left-equivalent frame' if self.mirror_input else '')
+            + f'); output file {self.calibration_file}.')
 
         self._worker = threading.Thread(target=self._run_sequence_guarded, daemon=True)
         self._worker.start()
@@ -194,6 +218,9 @@ class DualCalibrationNode(Node):
         else:
             p_u, R_u = _message_pose(upper)
             p_f, R_f = _message_pose(forearm)
+            if self.mirror_input:
+                p_u, R_u = mirror_position(p_u), mirror_rotation(R_u)
+                p_f, R_f = mirror_position(p_f), mirror_rotation(R_f)
             sample = PosePairSample(key, p_u, R_u, p_f, R_f)
             with self._pair_lock:
                 self._latest_pair = sample
@@ -207,10 +234,10 @@ class DualCalibrationNode(Node):
                 pending.pop(min(pending))
 
     def _run_sequence(self):
-        if os.path.exists(DUAL_CALIBRATION_FILE):
-            print(f'\n[Dual calibration] Existing file: {DUAL_CALIBRATION_FILE}')
+        if os.path.exists(self.calibration_file):
+            print(f'\n[Dual calibration] Existing file: {self.calibration_file}')
             try:
-                load_dual_calibration(DUAL_CALIBRATION_FILE)
+                load_dual_calibration(self.calibration_file)
             except (OSError, TypeError, ValueError, yaml.YAMLError) as exc:
                 print(f'[Dual calibration] Existing calibration rejected: {exc}')
                 print('[Dual calibration] A new calibration will be collected.')
@@ -239,7 +266,7 @@ class DualCalibrationNode(Node):
         # --------------------------------------------------------------
         print('\n' + '=' * 68)
         print('STEP 0: Static quality check')
-        print('Stand naturally and keep the torso and left arm completely still.')
+        print(f'Stand naturally and keep the torso and {self.arm_side} arm completely still.')
         print('The tape and all three devices must remain fixed.')
         print('=' * 68)
         input('Press ENTER, then stay still...')
@@ -258,7 +285,7 @@ class DualCalibrationNode(Node):
         # --------------------------------------------------------------
         print('\n' + '=' * 68)
         print('STEP 1: Receiver assignment check')
-        print(f'For {ASSIGNMENT_CHECK_SECONDS:.0f} seconds, keep the torso and LEFT upper arm still.')
+        print(f'For {ASSIGNMENT_CHECK_SECONDS:.0f} seconds, keep the torso and {self.arm_side.upper()} upper arm still.')
         print('Repeatedly bend/straighten only the elbow and turn the palm up/down.')
         print('The upper-arm receiver should remain nearly still while the forearm moves.')
         print('=' * 68)
@@ -273,7 +300,8 @@ class DualCalibrationNode(Node):
         if (upper_excursion > 15.0 or forearm_excursion < 25.0 or
                 forearm_excursion < upper_excursion + 15.0):
             print('[ERROR] Receiver assignment check failed.')
-            print('Confirm 10.42.0.143 is attached to the upper arm, keep the shoulder')
+            print('Confirm the upper-arm receiver (WiFi: 10.42.0.143; Bluetooth: the')
+            print('upper_arm_module_id of this side) is on the upper arm, keep the shoulder')
             print('still, and move only the elbow/forearm through a wide range.')
             print('[Dual calibration] Stopped without saving.')
             return
@@ -283,7 +311,7 @@ class DualCalibrationNode(Node):
         for twist_attempt in range(1, twist_attempt_limit + 1):
             print('\n' + '=' * 68)
             print('STEP 2: Forearm rotation-axis calibration')
-            print(f'For {TWIST_AXIS_SECONDS:.0f} seconds, keep the LEFT upper arm vertical,')
+            print(f'For {TWIST_AXIS_SECONDS:.0f} seconds, keep the {self.arm_side.upper()} upper arm vertical,')
             print('the elbow bent 90 degrees and the forearm pointing forward.')
             print('Keep the shoulder, elbow and wrist position fixed. Start with the')
             print('thumb up, then slowly rotate about 45 degrees palm-down and about')
@@ -403,7 +431,7 @@ class DualCalibrationNode(Node):
             target_upper, target_forearm = arm_frames(*target_angles)
             print('\n' + '=' * 68)
             print(f'REFERENCE: {label.upper()} ({REFERENCE_REPEATS} repeats)')
-            print(instruction)
+            print(self._side_text(instruction))
             print('Between repeats, leave the pose, rebuild it carefully, then press ENTER.')
             print('=' * 68)
             while True:
@@ -835,9 +863,23 @@ class DualCalibrationNode(Node):
                     if elbow_fit is not None else []),
             },
         }
-        self._save(calibration)
-        print(f'\n[Dual calibration] Saved to {DUAL_CALIBRATION_FILE}')
+        calibration['arm_side'] = self.arm_side
+        calibration['input_mirrored_xz_plane'] = self.mirror_input
+        self._save(calibration, self.calibration_file)
+        print(f'\n[Dual calibration] Saved to {self.calibration_file}')
         print('[Dual calibration] Start dual_retargeting_node next. Press Ctrl+C here.')
+
+    def _side_text(self, text: str) -> str:
+        """Adapt a left-arm pose instruction to the arm being calibrated."""
+        if self.arm_side == 'left':
+            return text
+        swaps = (('LEFT', 'RIGHT'), ('to the left', 'to the right'),
+                 ('right/inward', 'left/inward'))
+        for index, (old, _) in enumerate(swaps):
+            text = text.replace(old, f'\0{index}\0')
+        for index, (_, new) in enumerate(swaps):
+            text = text.replace(f'\0{index}\0', new)
+        return text
 
     def _collect_samples(self, duration_s: float):
         samples = []
@@ -886,8 +928,7 @@ class DualCalibrationNode(Node):
         errors = [rotation_error_deg(rotation, centre) for rotation in rotations]
         return float(np.percentile(errors, 95.0))
 
-    @staticmethod
-    def _save_reference_diagnostic(upper_positions, forearm_positions,
+    def _save_reference_diagnostic(self, upper_positions, forearm_positions,
                                    upper_rotations, forearm_rotations,
                                    target_upper_rotations,
                                    target_forearm_rotations, labels,
@@ -897,7 +938,8 @@ class DualCalibrationNode(Node):
         timestamp = datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%SZ')
         path = os.path.join(
             CALIBRATION_LOG_DIR,
-            f'dual_reference_{timestamp}.npz')
+            f'dual_reference_{self.arm_side + "_" if self.mirror_input else ""}'
+            f'{timestamp}.npz')
         np.savez_compressed(
             path,
             upper_positions_m=np.asarray(upper_positions),
@@ -980,9 +1022,9 @@ class DualCalibrationNode(Node):
               f"angle={quality['forearm_angle_rms_deg']:.2f} deg")
 
     @staticmethod
-    def _save(calibration):
-        os.makedirs(os.path.dirname(DUAL_CALIBRATION_FILE), exist_ok=True)
-        with open(DUAL_CALIBRATION_FILE, 'w', encoding='utf-8') as stream:
+    def _save(calibration, path):
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, 'w', encoding='utf-8') as stream:
             yaml.safe_dump({'calibration': calibration}, stream,
                            sort_keys=False, allow_unicode=True)
 

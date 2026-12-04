@@ -1,0 +1,186 @@
+% Chapter 2 (English). Translated from thesis_chapter2_draft_zh.tex.
+% References are in thesis_references.bib.
+
+\chapter{Related Work}
+\label{chap:literature_review}
+
+\section{Measurement of Human Upper-Limb Motion}
+\label{sec:ch2_human_motion_capture}
+
+Upper-limb motion is commonly measured with one of four methods: marker-based optical motion
+capture, markerless vision, inertial sensing and electromagnetic tracking. Examples are shown in
+Fig.~\ref{fig:ch2_sensing_methods}.
+
+Marker-based optical motion capture triangulates the 3D positions of reflective markers with
+several cameras and computes the rigid-body pose of each segment from its marker cluster.
+Cappozzo et al.\ standardised how anatomical bone frames are built from skin landmarks, so that
+joint kinematics from different experiments can be compared~\cite{cappozzo1995position}. These
+systems are accurate and are often used as the laboratory reference for wearable sensors. The
+markers, however, sit on the skin. Skin and muscle slide relative to the bone and cause the STA
+(soft tissue artefact), which cannot be removed with a single static offset
+\cite{leardini2005soft}. The systems also need a line of sight and a dedicated room, and markers
+are easily occluded when the arm is close to the trunk or the forearm rotates.
+
+Markerless vision detects body keypoints in ordinary camera images. OpenPose uses part affinity
+fields to estimate keypoints and their connections together, and achieves real-time 2D
+multi-person pose estimation~\cite{cao2017realtime}. Ordinary cameras are cheap and easy to set
+up. A single image is ambiguous in depth, multiple cameras need calibration and
+synchronisation, and the model output also depends on clothing, lighting and viewpoint. Axial
+rotation of the forearm cannot be recovered reliably from the elbow and wrist keypoints alone.
+
+An IMU (inertial measurement unit) estimates orientation from a gyroscope and an accelerometer;
+a magnetic-inertial unit adds a magnetometer as a heading reference. Such devices are portable,
+cover a large workspace and need no line of sight. Their main problems are gyroscope drift,
+dynamic acceleration and magnetic disturbance. The sensor frame also differs from the segment
+frame, so a mounting calibration is required.
+
+An EM (electromagnetic) tracker measures the coupling between transmitter and receiver coils
+and directly outputs the 3D position and 3D orientation of the receiver relative to the
+transmitter. It needs no line of sight and does not drift, since position is not obtained by
+integration. It is widely used for close-range human motion measurement and surgical navigation
+\cite{franz2014electromagnetic,maclachlan2025calibration}. Its error depends on position: the
+distance between transmitter and receiver and nearby metal both affect accuracy~\cite{milne1996accuracy}.
+Frantz et al.\ proposed a standard test protocol that separates accuracy from precision
+\cite{frantz2003accuracy}, and Hummel et al.\ used it to show the effect of workspace position and
+metal~\cite{hummel2006evaluation}. Manufacturers can calibrate the field with known poses to
+compensate position-dependent errors~\cite{kindratenko2000survey}, but this compensation only
+holds for the environment in which it was made. The static accuracy of the device is also not
+the joint-angle accuracy once the sensors are worn, which further depends on receiver mounting, strap
+slip and soft-tissue motion.
+
+Table~\ref{tab:ch2_sensing_comparison} lists the key advantage and limitation of each method.
+
+\begin{figure}[htbp]
+  \centering
+  \begin{subfigure}[b]{0.45\linewidth}
+    \centering
+    \includegraphics[height=5.5cm]{figures/ch2_sensing_optical.jpg}
+    \caption{Optical reference and inertial units~\cite{picerno2019upper}}
+  \end{subfigure}\hfill
+  \begin{subfigure}[b]{0.45\linewidth}
+    \centering
+    \includegraphics[height=5.5cm]{figures/ch2_sensing_imu.jpg}
+    \caption{Inertial units on the upper limb~\cite{picerno2019upper}}
+  \end{subfigure}\\[0.8em]
+  \begin{subfigure}[b]{0.62\linewidth}
+    \centering
+    \includegraphics[width=\linewidth]{figures/ch2_sensing_markerless.jpg}
+    \caption{Markerless keypoint estimation~\cite{cao2017realtime}}
+  \end{subfigure}\hfill
+  \begin{subfigure}[b]{0.34\linewidth}
+    \centering
+    \includegraphics[width=\linewidth]{figures/ch2_sensing_em.jpg}
+    \caption{Dipole model of EM tracking~\cite{maclachlan2025calibration}}
+  \end{subfigure}
+  \caption{Examples of upper-limb motion measurement}
+  \label{fig:ch2_sensing_methods}
+\end{figure}
+
+\begin{table}[htbp]
+  \centering
+  \caption{Key advantages and limitations of the measurement methods}
+  \label{tab:ch2_sensing_comparison}
+  \begin{tabularx}{\linewidth}{@{}lXX@{}}
+    \toprule
+    Method & Key advantage & Key limitation \\
+    \midrule
+    Marker-based optical & High 3D accuracy & Needs line of sight and a dedicated room \\
+    Markerless vision & Low cost, contact-free & Depth ambiguity; forearm axial rotation hard to observe \\
+    Inertial sensing & Portable, no line of sight needed & Drift and magnetic disturbance \\
+    EM tracking & Direct position and orientation, no occlusion & Limited range, sensitive to metal \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+This thesis uses EM tracking as the sensor for real-time control: the transmitter is fixed to
+the trunk, and two receivers are worn on the upper arm and the forearm. For evaluation, a
+two-phone vision system is used, whose measurement principle is independent of EM tracking.
+Camera intrinsics and distortion are estimated with Zhang's planar calibration
+\cite{zhang2000flexible}, and segment orientations are obtained from ArUco markers
+\cite{garrido2014aruco}.
+
+\section{Sensor-to-Segment Calibration and Arm Pose Estimation}
+\label{sec:ch2_calibration_estimation}
+
+A wearable device reports the pose of the sensor, not the segment frame or the joint angles.
+The relation between sensor and segment changes each time the device is put on and is the main error source
+in wearable upper-limb measurement. The ISB (International Society of Biomechanics) recommends
+definitions of the shoulder, elbow and wrist frames and joint angles~\cite{wu2005isb}. Picerno
+et al.\ related inertial sensors to the segments through bony landmarks and validated shoulder
+and elbow kinematics against an optical system~\cite{picerno2019upper}. Seel et al.\ identified
+joint axes from functional motion without requiring the sensor housing to be aligned with the
+anatomical axes~\cite{seel2014imu}. Zabat et al.\ showed that a joint calibration over several
+postures gives smaller errors than a single static posture~\cite{zabat2019multiple}. Cutti et al.\
+pointed out that consistent segment definitions, mounting calibration and checks of the magnetic
+environment are preconditions for interpretable upper-limb angles~\cite{cutti2008ambulatory}.
+Adjel et al.\ found that when the tested system and the reference system use different
+sensor-to-segment definitions, the joint angles show clear systematic offsets even if the raw
+orientations agree~\cite{adjel2025influence}.
+
+Existing calibration methods are static, functional or multi-posture. Static methods only
+require holding a predefined posture but are sensitive to how well the posture is performed.
+Functional methods fit joint axes from repeated motion and need sufficient, nearly single-axis
+movement. Multi-posture methods estimate the mounting from several complementary postures, and
+the residual of each posture also reveals wrong postures or strap slip. A single posture does not
+constrain the three shoulder degrees of freedom, elbow flexion and forearm axial rotation
+together, and when the upper arm and forearm are nearly collinear, the elbow angle and forearm
+rotation are hard to separate. Even after the calibration converges, posture-dependent
+soft-tissue motion cannot be fully compensated by one rigid transform.
+
+This thesis uses the receiver poses output by the device directly. The field calibration of the
+device is not modified, and the magnetic field distortion at the experiment site was not
+measured; the fixtures are made of non-metallic material to reduce the influence of metal. The
+remaining field error appears, together with soft-tissue motion, in the calibration residuals
+and in the vision comparison error. The calibration in this thesis is a multi-posture method:
+each time the devices are put on, the mounting is re-estimated from seven reference postures.
+
+\section{Motion Retargeting from Human to Humanoid}
+\label{sec:ch2_retargeting}
+
+Motion retargeting has to preserve the intent of a motion although segment lengths, joint axes,
+degrees of freedom and ranges of motion differ. Gleicher formulated it as an optimisation that
+keeps the features of the original motion as far as possible while meeting the constraints of
+the target character~\cite{gleicher1998retargetting}. Choi and Ko used inverse rate control for
+online retargeting, preserving task features rather than copying coordinates
+\cite{choi2000online}. When human and robot have similar joint structures, the motion can be
+mapped directly in joint space with signs, zero offsets, scales and limits. This is cheap, has
+low latency and is easy to check, but does not handle differences in arm length or collision
+geometry by itself.
+
+Another group of methods takes task quantities such as the hands, elbows, centre of mass or feet
+as targets and solves for the robot joints with inverse kinematics or optimisation. Koenemann et
+al.\ imitated end-effector motion while keeping the centre of mass statically balanced
+\cite{koenemann2014realtime}. Penco et al.\ combined human motion capture, whole-body inverse
+kinematics and balance constraints for online imitation on iCub~\cite{penco2018robust}. Darvish
+et al.\ proposed a geometric whole-body retargeting framework for different operators and
+humanoids~\cite{darvish2019wholebody}. Rouxel et al.\ optimised multi-contact retargeting together
+with whole-body kinematics and force equilibrium~\cite{rouxel2022multicontact}. H2O used human
+motion data and reinforcement learning for real-time whole-body teleoperation, with balance and
+actuator dynamics included in the policy~\cite{he2024h2o}. These methods target whole-body
+dynamic tasks and need a more complete robot model, an optimiser or training data.
+
+This thesis controls only the five degrees of freedom of the G1 left arm; standing and balance
+are handled by the official locomotion controller. Shoulder pitch, roll and yaw, elbow flexion
+and wrist axial rotation each have a corresponding robot joint, so joint-space mapping is used,
+and the differences in range of motion and geometry between the human and G1 are handled by a
+separate safety layer.
+
+\section{Safe Execution on the Real Robot}
+\label{sec:ch2_safety_execution}
+
+Human motion can exceed the joint ranges of the robot or drive the arm into the trunk, so the
+estimated angles cannot be sent to the actuators directly. Artificial potential fields avoid
+obstacles online with repulsive terms~\cite{khatib1986realtime}. Control barrier functions express
+the forward invariance of a safe set as inequality constraints and stay as close as possible to
+the original target while satisfying them~\cite{ames2017cbf}. On the geometric side, bounding
+volumes, separation distances and collision queries are standard tools for planning and online
+protection~\cite{ericson2004realtime,pan2012fcl}. This thesis uses a safety layer made of joint
+limits, rate limits and a geometric clearance projection. It acts directly on joint position
+targets, and its behaviour is easy to check.
+
+Teleoperation also has to deal with communication delay, stale data and handover of control.
+Rakita et al.\ found that operators adapt more easily to a slower robot than to a delayed motion
+onset~\cite{rakita2020effects}. Dragan and Srinivasa described how control is shared between
+human and robot as policy blending with a continuous weight~\cite{dragan2013policy}. Following
+the idea of continuous blending, this thesis replaces instantaneous switching with gradual
+take-over and gradual release, checks the target timestamps and stops on timeout.

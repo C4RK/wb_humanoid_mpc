@@ -1,0 +1,549 @@
+% Chapter 6 (English). Translated from thesis_chapter6_draft_zh.tex.
+
+\chapter{Experimental Validation and Results}
+\label{chap:experimental_design}
+\label{chap:experimental_results}
+
+\section{Overview of the Experiments}
+\label{sec:ch6_design}
+
+This chapter covers four experiments: (1) ten repeated calibrations, to test whether
+usable calibration parameters are obtained every time the equipment is put on again; (2) a
+two-phone visual comparison, which compares the EM estimates of upper-arm direction, forearm
+direction and elbow angle with visual measurements; (3) an evaluation of torso collision
+protection on a recorded motion; and (4) static holding, $5^\circ$/s dynamic tracking and
+$8^\circ$/s dynamic tracking on the real G1, each repeated three times. A task-level demonstration was also carried out on G1. Camera calibration,
+square marker detection and agreement analysis use Zhang's method, ArUco and the
+Bland-Altman method~\cite{zhang2000flexible,garrido2014aruco,bland1986statistical}.
+
+The subject is the left arm of one operator. The equipment consists of the EM transmitter on
+the chest, one receiver each on the upper arm and the forearm, two fixed phones, two ArUco
+markers and the Unitree G1. Recordings in which equipment moved or data could not be aligned
+in time are excluded as a whole.
+
+\section{Repeated Mounting and Calibration Stability}
+\label{sec:ch6_calibration}
+
+\subsection{Method}
+
+Ten calibrations were carried out. Before each one, the equipment was fully removed and put on
+again. The operator then went through the static check, receiver identification, forearm
+twist-axis identification and seven reference poses (arm hanging down, forward raises at
+different angles, side raise and straight-arm poses). Each pose was repeated three times, which
+gives 21 reference poses per calibration. Whether a calibration can be saved is decided by the
+quality checks of Chapter~\ref{chap:adaptive_calibration_arm_estimation}: the maximum direction
+residual must not exceed $15^\circ$ for the upper arm and $20^\circ$ for the forearm, and the
+static position RMSE (root-mean-square error) should be below 3 mm, otherwise a warning is
+given.
+
+\subsection{Results}
+
+All ten calibrations were saved and can be used on the real robot directly. The main metrics of
+each calibration are listed in Table~\ref{tab:ch6_calibration_sessions}, where U and F denote
+the upper arm and the forearm.
+
+\begin{table}[htbp]
+  \centering
+  \scriptsize
+  \caption{Quality metrics of ten repeated calibrations}
+  \label{tab:ch6_calibration_sessions}
+  \resizebox{\linewidth}{!}{%
+  \begin{tabular}{@{}lrrrrrr@{}}
+    \toprule
+    Run & Static position RMS U/F & Static orientation RMS U/F & Max. direction residual U/F
+      & Position model RMS/max & Elbow RMS before/after & Result \\
+      & /mm & /$^\circ$ & /$^\circ$ & /mm & /$^\circ$ & \\
+    \midrule
+    1 & 0.72/1.72 & 0.47/0.66 & 11.58/15.58 & 23.47/34.66 & 13.53/5.90 & Pass \\
+    2 & 0.93/1.63 & 0.23/0.44 & 7.04/14.10 & 11.31/19.96 & 10.81/0.89 & Pass \\
+    3 & 1.31/2.40 & 0.35/0.58 & 14.79/13.28 & 16.76/37.02 & 12.95/4.68 & Pass \\
+    4 & 1.05/2.36 & 0.39/0.69 & 10.29/12.30 & 16.95/27.27 & 10.76/2.41 & Pass \\
+    5 & 0.99/1.54 & 0.21/0.26 & 10.80/14.88 & 16.04/28.68 & 11.35/4.04 & Pass \\
+    6 & 1.31/2.52 & 0.45/0.54 & 14.53/13.33 & 18.22/41.76 & 11.82/5.48 & Pass \\
+    7 & 0.94/2.04 & 0.27/0.34 & 13.87/18.76 & 24.23/36.93 & 16.21/5.94 & Pass \\
+    8 & 0.92/1.83 & 0.28/0.30 & 10.89/17.26 & 13.76/23.63 & 15.38/7.98 & Pass \\
+    9 & 1.66/2.99 & 0.57/0.68 & 14.89/16.19 & 16.88/27.74 & 13.94/7.36 & Pass \\
+    10 & 1.50/3.11 & 0.49/0.52 & 14.36/15.00 & 27.02/43.88 & 12.78/3.28 & Pass$^{*}$ \\
+    \bottomrule
+  \end{tabular}}
+  \vspace{2pt}
+  \parbox{0.96\linewidth}{\scriptsize $^{*}$In run 10 the forearm static position RMS is
+  3.11 mm, slightly above 3 mm, so a warning was given. The direction residuals are within the
+  limits and the calibration was saved normally.}
+\end{table}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\linewidth]{figures/em_formal_calibration_quality.pdf}
+  \caption{Quality of ten repeated calibrations}
+  \label{fig:ch6_calibration_quality}
+\end{figure}
+
+In Figure~\ref{fig:ch6_calibration_quality}(a) and (b), the static position RMSE is
+$1.13\pm0.30$ mm for the upper arm and $2.21\pm0.55$ mm for the forearm, and the maximum
+direction residual is $12.30\pm2.60^\circ$ and $15.07\pm1.97^\circ$ (mean $\pm$ standard
+deviation). Apart from the forearm static position in run 10, which is slightly above 3 mm, all
+values are within the limits. The upper-arm direction residual is closest to its limit, with
+$14.79^\circ$ in run 3 and $14.89^\circ$ in run 9, so the upper arm is the first to make a
+calibration fail when the receivers are mounted less well. In Figure~\ref{fig:ch6_calibration_quality}(d),
+the elbow correction reduces the elbow RMSE at the reference poses from $12.95\pm1.86^\circ$ to
+$4.80\pm2.20^\circ$.
+
+\section{Two-Phone Visual Comparison}
+\label{sec:ch6_visual}
+
+\subsection{Method}
+
+The visual measurement uses two ArUco markers and a ChArUco calibration board
+(Figure~\ref{fig:ch6_visual_markers}). The black border of each marker is 60 mm wide. ID 10 is
+on the upper arm and ID 20 on the forearm, and each is fixed to the same rigid mount as the
+corresponding EM receiver. The board consists of $8\times6$ squares of 40 mm, with an overall
+size of $320\times240$ mm. It is used to calibrate the camera parameters of each phone and the
+relative position of the two phones.
+
+\begin{figure}[htbp]
+  \centering
+  \begin{subfigure}[b]{0.2\linewidth}
+    \centering
+    \includegraphics[width=\linewidth]{figures/ch6_aruco_id10.png}
+    \caption{ID 10, upper arm}
+  \end{subfigure}\hspace{0.03\linewidth}
+  \begin{subfigure}[b]{0.2\linewidth}
+    \centering
+    \includegraphics[width=\linewidth]{figures/ch6_aruco_id20.png}
+    \caption{ID 20, forearm}
+  \end{subfigure}\hspace{0.05\linewidth}
+  \begin{subfigure}[b]{0.4\linewidth}
+    \centering
+    \includegraphics[width=\linewidth]{figures/ch6_charuco_board.png}
+    \caption{ChArUco board}
+  \end{subfigure}
+  \caption{Markers and calibration board used in the visual comparison}
+  \label{fig:ch6_visual_markers}
+\end{figure}
+
+The two phones are fixed at different positions and film the left arm from different angles.
+The layout and the setup are shown in Figure~\ref{fig:ch6_visual_setup}. EM data were recorded
+at the same time, for about 306 s in total. The motions include the straight arm hanging down,
+forward raise, side raise, oblique raise and elbow flexion and extension to different degrees.
+Both phones were calibrated beforehand, with reprojection errors below 1 pixel. The markers are
+detected in the videos and their poses are solved, and the results of the two phones are fused
+into a visual trajectory at 5 Hz.
+
+\begin{figure}[htbp]
+  \centering
+  \begin{subfigure}[t]{0.48\linewidth}
+    \centering
+    \includegraphics[width=\linewidth]{figures/ch6_two_phone_setup.jpg}
+    \caption{Phone setup}
+  \end{subfigure}\hfill
+  \begin{subfigure}[t]{0.48\linewidth}
+    \centering
+    \IfFileExists{figures/ch6_visual_operator.jpg}%
+      {\includegraphics[width=\linewidth]{figures/ch6_visual_operator.jpg}}%
+      {\fbox{\parbox[c][5cm][c]{0.92\linewidth}{\centering\small Photo to be added\\[0.4em]
+        {\ttfamily\footnotesize ch6\_visual\_operator.jpg}\\[0.4em]
+        Operator wearing receivers and markers, both markers visible}}}
+    \caption{Experiment setup}
+  \end{subfigure}
+  \caption{Setup of the two-phone visual comparison}
+  \label{fig:ch6_visual_setup}
+\end{figure}
+
+The time relations between the two phones and between the visual and EM data are
+\begin{align}
+  t_B&=0.9999t_A+17.48\ \mathrm{s},\\
+  t_A&=1.00075t_{EM}+35.90\ \mathrm{s},
+  \label{eq:ch6_time_maps}
+\end{align}
+where $t_A$ and $t_B$ are the times of the two phones and $t_{EM}$ is the time of the EM device.
+After alignment, the correlation coefficient between the elbow-angle curves of the two systems
+is about 0.976.
+
+The visual results also contain several fixed parameters that have to be determined first: the
+offset of the marker axes from the segment directions, the rotation from the camera frame to the
+body frame, and the zero and gain of the visual elbow angle. The recording is therefore divided
+into consecutive 10 s periods. In every three periods, the first is a fit period and is used
+only to estimate these parameters; the other two are validation periods, in which the errors
+are computed with the parameters fixed. Data within 0.4 s of a marker occlusion are excluded.
+This gives 1446 synchronised samples, of which 463 are used for fitting and 983 for
+validation. From the fit periods, the visual elbow angle is
+\begin{equation}
+  \theta_{e,vis}=\operatorname{clip}
+  \left(1.4454\,\theta_{e,vis}^{raw}-18.99^\circ,0^\circ,90^\circ\right),
+  \label{eq:ch6_visual_elbow_calibration}
+\end{equation}
+where $\theta_{e,vis}^{raw}$ is the elbow angle computed directly from the two markers.
+Figure~\ref{fig:ch6_visual_pipeline} shows the processing steps and the division into periods.
+Pose estimation uses PnP (Perspective-n-Point).
+
+\begin{figure}[htbp]
+  \centering
+  \adjustbox{max width=\linewidth}{\input{figures/ch6_fig_visual_pipeline.tex}}
+  \caption{Processing steps of the two-phone visual comparison}
+  \label{fig:ch6_visual_pipeline}
+\end{figure}
+
+Let $\hat{\boldsymbol u}_{EM}$ and $\hat{\boldsymbol u}_{vis}$ be the upper-arm unit directions
+from EM and vision, $\hat{\boldsymbol f}_{EM}$ and $\hat{\boldsymbol f}_{vis}$ the forearm unit
+directions, and $\theta_{e,EM}$ and $\theta_{e,vis}$ the elbow angles. The upper-arm direction
+error $e_u$, the forearm direction error $e_f$ and the elbow error $e_e$ are
+\begin{align}
+  e_u&=\arccos(\hat{\boldsymbol u}_{EM}^{T}\hat{\boldsymbol u}_{vis}),\\
+  e_f&=\arccos(\hat{\boldsymbol f}_{EM}^{T}\hat{\boldsymbol f}_{vis}),\\
+  e_e&=|\theta_{e,EM}-\theta_{e,vis}|.
+  \label{eq:ch6_visual_errors}
+\end{align}
+
+\subsection{Results and Analysis}
+
+The results on the 983 validation samples are listed in Table~\ref{tab:ch6_visual_results}.
+The RMSE is $4.22^\circ$ for the elbow angle, $7.12^\circ$ for the forearm direction and
+$9.76^\circ$ for the upper-arm direction.
+
+\begin{table}[htbp]
+  \centering
+  \caption{Errors between EM estimates and visual measurements on 983 validation samples}
+  \label{tab:ch6_visual_results}
+  \begin{tabular}{@{}lrrrrr@{}}
+    \toprule
+    Quantity & Mean & RMSE & Median & P95 & Max. \\
+    & /$^\circ$ & /$^\circ$ & /$^\circ$ & /$^\circ$ & /$^\circ$ \\
+    \midrule
+    Upper-arm direction & 8.77 & 9.76 & 7.67 & 16.77 & 23.66 \\
+    Forearm direction & 6.17 & 7.12 & 5.87 & 11.05 & 29.21 \\
+    Elbow angle, absolute & 3.06 & 4.22 & 2.25 & 9.37 & 11.08 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\linewidth]{figures/visual_truth_v02_elbow.pdf}
+  \caption{Elbow angle from EM and from two-phone vision}
+  \label{fig:ch6_visual_elbow}
+\end{figure}
+
+In Figure~\ref{fig:ch6_visual_elbow}(a), the two elbow-angle curves nearly coincide; the light
+orange periods are fit periods. In Figure~\ref{fig:ch6_visual_elbow}(b), 76\% of the validation
+samples have an error below $5^\circ$, and the larger errors are concentrated after 240 s,
+during fast flexion and extension and at intermediate angles. The grey points are 133 samples in
+which both systems are at the $0^\circ$ or $90^\circ$ limit, so the error is zero. Without these
+samples, the elbow RMSE is $4.54^\circ$ and the P95 (95th percentile) is $9.54^\circ$.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\linewidth]{figures/visual_truth_v02_direction_error.pdf}
+  \caption{Upper-arm and forearm direction errors}
+  \label{fig:ch6_visual_direction}
+\end{figure}
+
+In Figure~\ref{fig:ch6_visual_direction}(a), the forearm error is lower than the upper-arm error
+most of the time, and it exceeds $20^\circ$ only in one short spike at about 50 s.
+Figure~\ref{fig:ch6_visual_direction}(b) shows the cumulative distribution; the further left a
+curve lies, the smaller the errors. The forearm curve lies left of the upper-arm curve, and the
+values at 50\% and 95\% are the median and P95 in Table~\ref{tab:ch6_visual_results}.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\linewidth]{figures/visual_truth_v02_bland_altman.pdf}
+  \caption{Agreement of the elbow angle on validation samples}
+  \label{fig:ch6_visual_ba}
+\end{figure}
+
+In Figure~\ref{fig:ch6_visual_ba}(a), most points lie along the diagonal, so the two elbow
+angles agree. Figure~\ref{fig:ch6_visual_ba}(b) is a Bland-Altman plot~\cite{bland1986statistical},
+whose vertical axis is EM minus vision. The mean difference is $+0.50^\circ$, so there is no
+overall offset between the two; the 95\% limits of agreement are $-7.73^\circ$ to
+$+8.72^\circ$. The slanted bands of points near $0^\circ$ and $90^\circ$ are caused by the
+limits.
+
+Of the three quantities, the upper-arm direction has the largest error. The upper-arm
+direction is computed from the receiver position through the affine model. The upper arm has
+more soft tissue, and any movement of the receiver relative to the bone goes directly into the
+result. The visual reference also has its own error: the median difference between the two
+phones for the direction of the same marker is about $5^\circ$ to $7^\circ$. The elbow angle
+depends only on the angle between upper arm and forearm and is not affected by a rotation common
+to both, so its error is the smallest.
+
+\section{Torso Collision Protection}
+\label{sec:ch6_collision}
+
+\subsection{Method}
+
+The operator made motions close to the body and adducted the arm in front of the chest. For each
+frame, the system records the target before and after protection, the minimum torso clearance
+and the shoulder roll correction, so that the results before and after protection can be
+compared on the same frame. The metrics are the minimum clearance before and after protection,
+the number of frames below 25 mm, the number of frames that enter the torso, and the size of
+the correction when the protection acts.
+
+\subsection{Results}
+
+The recording has 8460 frames over 173.90 s; the results are listed in
+Table~\ref{tab:ch6_collision_results}. Before protection, 4492 frames (53.10\%) have a clearance
+below 25 mm and the minimum clearance is $-3.70$ mm. After protection, the minimum clearance is
+25.00 mm, and no frame is below 25 mm or inside the torso.
+
+\begin{table}[htbp]
+  \centering
+  \caption{Comparison before and after the 25 mm torso collision protection}
+  \label{tab:ch6_collision_results}
+  \begin{tabular}{@{}lrr@{}}
+    \toprule
+    Metric & Before & After \\
+    \midrule
+    Minimum clearance/mm & $-3.70$ & 25.00 \\
+    Clearance P05/mm & 18.95 & 25.00 \\
+    Median clearance/mm & 23.47 & 25.00 \\
+    Frames below 25 mm & 4492 & 0 \\
+    Frames inside the torso & 1 & 0 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\linewidth]{figures/collision_guard_clearance.pdf}
+  \caption{Minimum torso clearance and shoulder roll correction}
+  \label{fig:ch6_collision_guard}
+\end{figure}
+
+In Figure~\ref{fig:ch6_collision_guard}(a), the curves before and after protection coincide
+when the arm is away from the body. When the arm is close to the body, the clearance before
+protection drops below 25 mm, while the clearance after protection stays on the 25 mm dashed
+line. In Figure~\ref{fig:ch6_collision_guard}(b), the shoulder roll correction is about
+$3^\circ$ (median $2.84^\circ$) while the arm stays close to the body. Of the six spikes above
+$5^\circ$, five occur in the first frame after a short recording gap (grey bars), and the only
+frame inside the torso is one of them. The largest corrections therefore come from a single jump
+of the target when data resume, not from the continuous motion itself.
+
+\section{Performance on the Real G1}
+\label{sec:ch6_g1}
+
+Figure~\ref{fig:ch6_g1_setup} shows the real-robot experiment: the operator wears the EM
+equipment, and the G1, secured by a gantry, follows the operator's motion with its left arm.
+
+\begin{figure}[htbp]
+  \centering
+  \IfFileExists{figures/ch6_g1_experiment.jpg}%
+    {\includegraphics[width=0.85\linewidth]{figures/ch6_g1_experiment.jpg}}%
+    {\fbox{\parbox[c][5.5cm][c]{0.8\linewidth}{\centering\small Photo to be added\\[0.4em]
+      {\ttfamily\footnotesize ch6\_g1\_experiment.jpg}\\[0.4em]
+      Operator and G1 in one frame, preferably with the left arm clearly raised}}}
+  \caption{Real-robot tracking experiment with the G1}
+  \label{fig:ch6_g1_setup}
+\end{figure}
+
+\subsection{Step-by-Step Validation on the Robot}
+
+Before the formal experiments, the system was brought onto the robot step by step: read-only
+check, take-over without motion, single joints, small combined motions and larger ranges. The
+single-joint and small combined tests add up to 33 runs. Of these, 32 ended normally and one
+stopped safely because of a target data timeout. The single-joint results are listed in
+Table~\ref{tab:ch6_single_joint}. With all five joints moving by $5^\circ$ at the same time, the
+RMSE of each joint is $0.34^\circ$ to $1.39^\circ$ and the maximum error does not exceed
+$2.37^\circ$.
+
+\begin{table}[htbp]
+  \centering
+  \small
+  \caption{Single-joint tracking results of the G1 left arm}
+  \label{tab:ch6_single_joint}
+  \begin{tabularx}{\linewidth}{@{}lXcrr@{}}
+    \toprule
+    Joint & Range covered & Complete runs & RMSE range & Max. abs. error \\
+    \midrule
+    shoulder pitch & $5^\circ$ to $20^\circ$, one side & 5 & $0.88^\circ$ to $1.35^\circ$ & $2.96^\circ$ \\
+    shoulder roll & $5^\circ$ to $20^\circ$ & 5 & $1.36^\circ$ to $1.79^\circ$ & $3.39^\circ$ \\
+    shoulder yaw & $\pm5^\circ$ to $\pm15^\circ$ & 4 & $0.51^\circ$ to $0.71^\circ$ & $1.26^\circ$ \\
+    elbow & $5^\circ$ to $45^\circ$, $3$ to $5^\circ$/s & 6 & $0.27^\circ$ to $0.60^\circ$ & $1.54^\circ$ \\
+    wrist roll & $\pm5^\circ$ to about $\pm30^\circ$ & 5 & $0.29^\circ$ to $0.36^\circ$ & $0.90^\circ$ \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\subsection{Experimental Conditions}
+
+The formal experiments limit pitch, roll, yaw, elbow and wrist to safety ranges of
+$60^\circ$, $60^\circ$, $25^\circ$, $60^\circ$ and $30^\circ$. Pitch and roll use gravity feedforward with a peak of
+$3\,\mathrm{N\!\cdot\!m}$, and the elbow has no gravity feedforward. The three conditions are
+listed in Table~\ref{tab:ch6_g1_protocol}. Only the tracking part after the initial alignment is
+evaluated.
+
+\begin{table}[htbp]
+  \centering
+  \caption{Conditions of the real-robot experiments}
+  \label{tab:ch6_g1_protocol}
+  \begin{tabularx}{\linewidth}{@{}lXrrr@{}}
+    \toprule
+    Condition & Motion & Duration & Max. speed & Repeats \\
+    \midrule
+    Static hold & Hold the current five-joint posture after alignment & 60 s & $5^\circ$/s & 3 \\
+    5$^\circ$/s tracking & Five-joint tracking in a fixed order, with return to centre & 240 s & $5^\circ$/s & 3 \\
+    8$^\circ$/s tracking & Same motion as 5$^\circ$/s tracking & 240 s & $8^\circ$/s & 3 \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+The tracking error is the difference between the command angle sent by the safety bridge and
+the encoder angle:
+\begin{equation}
+  e_i(k)=\operatorname{wrap}_{[-\pi,\pi)}[q_{d,i}(k)-q_{\mathrm{act},i}(k)],
+  \label{eq:ch6_g1_error}
+\end{equation}
+where $q_{d,i}(k)$ and $q_{\mathrm{act},i}(k)$ are the command angle and the encoder angle of
+joint $i$ in frame $k$. For each joint, the RMSE, P95 and maximum absolute error are computed,
+together with the safety clipping rate and the delay of the target data (target age).
+
+\subsection{Tracking Results}
+
+The nine experiments contain 81009 frames, or 27 min in total. The errors of each joint are
+listed in Table~\ref{tab:ch6_g1_results}.
+
+\begin{table}[htbp]
+  \centering
+  \scriptsize
+  \caption{G1 tracking error (RMSE/P95, mean $\pm$ standard deviation over three repeats, in $^\circ$)}
+  \label{tab:ch6_g1_results}
+  \resizebox{\linewidth}{!}{%
+  \begin{tabular}{@{}lrrrrrr@{}}
+    \toprule
+    Condition & pitch & roll & yaw & elbow & wrist & Max. error \\
+    \midrule
+    Static hold & $1.14\!\pm\!0.07/1.45\!\pm\!0.06$
+       & $0.76\!\pm\!0.09/0.87\!\pm\!0.17$
+       & $0.53\!\pm\!0.41/0.80\!\pm\!0.51$
+       & $1.80\!\pm\!0.06/1.93\!\pm\!0.01$
+       & $0.17\!\pm\!0.05/0.30\!\pm\!0.05$ & 2.52 \\
+    5$^\circ$/s tracking & $1.31\!\pm\!0.04/2.20\!\pm\!0.10$
+       & $1.06\!\pm\!0.04/1.73\!\pm\!0.11$
+       & $0.73\!\pm\!0.10/1.44\!\pm\!0.35$
+       & $1.44\!\pm\!0.11/1.96\!\pm\!0.06$
+       & $0.31\!\pm\!0.03/0.57\!\pm\!0.03$ & 3.15 \\
+    8$^\circ$/s tracking & $1.33\!\pm\!0.05/2.26\!\pm\!0.07$
+       & $1.08\!\pm\!0.01/2.01\!\pm\!0.15$
+       & $0.74\!\pm\!0.04/1.40\!\pm\!0.15$
+       & $1.42\!\pm\!0.05/1.98\!\pm\!0.07$
+       & $0.35\!\pm\!0.03/0.65\!\pm\!0.02$ & 3.15 \\
+    \bottomrule
+  \end{tabular}}
+\end{table}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\linewidth]{figures/g1_formal_error_summary.pdf}
+  \caption{Five-joint tracking error under the three conditions}
+  \label{fig:ch6_g1_error_summary}
+\end{figure}
+
+In Figure~\ref{fig:ch6_g1_error_summary}(a) and (b), the RMSE of every joint is below
+$1.81^\circ$, the P95 is below $2.27^\circ$ and the maximum error does not exceed $3.16^\circ$.
+Raising the maximum speed from $5^\circ$/s to $8^\circ$/s does not clearly increase the error.
+In Figure~\ref{fig:ch6_g1_error_summary}(c), the mean errors of shoulder pitch, shoulder roll and
+elbow stay almost the same across conditions, which shows that the error is mainly a
+steady-state offset.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\linewidth]{figures/g1_formal_tracking_timeseries.pdf}
+  \caption{Representative runs of $5^\circ$/s and $8^\circ$/s tracking}
+  \label{fig:ch6_g1_timeseries}
+\end{figure}
+
+In Figure~\ref{fig:ch6_g1_timeseries}, the narrow strip below each joint shows the error
+$q_d-q_{\mathrm{act}}$ within $\pm3.5^\circ$. The error curves stay on one side of zero most of
+the time; for shoulder pitch, shoulder roll and elbow, the offset accounts for 70\% to 99\% of
+the mean squared error. The elbow has no gravity feedforward and therefore has the largest error
+in static holding. To reduce the error further, the steady-state offset should be compensated
+first.
+
+The safety clipping rate of every joint is below 5\% (Table~\ref{tab:ch6_g1_clipping}), and the
+elbow was never clipped.
+
+\begin{table}[htbp]
+  \centering
+  \footnotesize
+  \caption{Safety clipping rate per joint (\%, mean $\pm$ standard deviation)}
+  \label{tab:ch6_g1_clipping}
+  \begin{tabular}{@{}lrrrrrr@{}}
+    \toprule
+    Condition & pitch & roll & yaw & elbow & wrist & Max. per run \\
+    \midrule
+    Static hold & $0.00\pm0.00$ & $0.00\pm0.00$ & $0.00\pm0.00$
+       & $0.00\pm0.00$ & $0.00\pm0.00$ & 0.00 \\
+    5$^\circ$/s tracking & $1.37\pm2.22$ & $0.00\pm0.00$ & $2.45\pm1.87$
+       & $0.00\pm0.00$ & $0.41\pm0.55$ & 4.61 \\
+    8$^\circ$/s tracking & $1.24\pm1.26$ & $0.31\pm0.54$ & $0.99\pm0.55$
+       & $0.00\pm0.00$ & $0.74\pm0.80$ & 2.52 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\linewidth]{figures/g1_formal_target_age_cdf.pdf}
+  \caption{Target age distribution in the G1 experiments}
+  \label{fig:ch6_target_age}
+\end{figure}
+
+In Figure~\ref{fig:ch6_target_age}(a), the median target age is about 1 ms, so most control
+cycles receive a target that has just arrived. The step at 20 ms means that the bridge received
+no new data during one 50 Hz cycle. In Figure~\ref{fig:ch6_target_age}(b), the longest target age
+is about 400 ms, below the 750 ms timeout, and none of the nine experiments triggered a timeout
+stop.
+
+During development, 135 real-robot logs were saved, including alignment, aborted runs and
+different joint combinations. Their overall statistics are listed in Table~\ref{tab:ch6_all_logs}.
+
+\begin{table}[htbp]
+  \centering
+  \small
+  \caption{Overall statistics of 135 G1 real-robot logs}
+  \label{tab:ch6_all_logs}
+  \begin{tabularx}{0.82\linewidth}{@{}Xr@{}}
+    \toprule
+    Metric & Result \\
+    \midrule
+    Files/frames/duration & 135/495420/165.1 min \\
+    Target age median/P95/max. & 0.802/4.278/742.7 ms \\
+    Frames above 250 ms & 2637 frames, 0.532\% \\
+    Max. IMU tilt & $2.96^\circ$ \\
+    RMSE P/R/Y/E/W & $1.17/1.39/0.43/0.94/0.23^\circ$ \\
+    Max. error P/R/Y/E/W & $5.06/4.00/2.71/4.83/1.04^\circ$ \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\section{Task-Level Demonstration}
+\label{sec:ch6_task_demo}
+
+The joint tracking experiments evaluate the error of each joint, but they do not show whether the
+robot hand can reach a target in space. A task-level demonstration was therefore designed, as
+shown in Fig.~\ref{fig:ch6_task_demo}. The transmitter of a second EM system was fixed on a light
+pole in front of the operator as a static target, and its paired receiver was fixed on the left
+hand of G1. This pair directly gives the position of the hand receiver relative to the target
+transmitter, and thus the distance between hand and target: a reach is counted when the distance
+stays below a set threshold for a certain time. The operator still wore the original transmitter
+and two receivers for teleoperation.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.7\linewidth]{figures/ch6_task_demo.jpg}
+  \caption{Task-level demonstration}
+  \label{fig:ch6_task_demo}
+\end{figure}
+
+The demonstration was repeated several times with the same procedure. After the operator put on
+the devices and completed the mounting calibration, G1 stood in the official standing mode under
+gantry protection, and the bridge took over the left arm through the gradual take-over. The
+operator started from the DOWN pose with the left arm hanging, then moved the arm so that the
+robot hand searched for the target. While doing so, the operator watched the robot hand relative
+to the pole and adjusted the own arm until the hand receiver was close to the transmitter on the
+pole, then tried to hold still. At the end the operator lowered the arm, and the bridge handed the
+left arm back to the official controller through the gradual release.
+
+The robot hand could be moved close to the target, but it kept shaking visibly while holding and
+did not stay steadily at the target. The distance between hand and target and the timing were not
+recorded, so reaching could not be judged against the threshold, and no success rate or
+completion time is reported.

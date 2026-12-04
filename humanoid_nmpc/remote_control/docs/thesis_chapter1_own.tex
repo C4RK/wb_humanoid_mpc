@@ -1,0 +1,106 @@
+% Chapter 1 (English). Translated from thesis_chapter1_draft_zh.tex.
+
+\chapter{Introduction}
+\label{chap:introduction}
+
+\section{Background and Motivation}
+\label{sec:ch1_background}
+
+Humanoid robots have a body structure close to that of humans, so they can work in spaces
+designed for people, use existing tools and carry out interactive tasks. With progress in joint
+actuation, state estimation and whole-body control, research on humanoids has moved from
+pre-programmed motions towards more natural, real-time interaction with humans. Human motion
+retargeting measures the motion of an operator and converts it into joint targets that the robot
+can execute. It is an important interface for demonstration, teleoperation and human-robot
+collaboration. Existing work has developed from model-based online imitation to whole-body
+optimisation and learned real-time teleoperation~\cite{koenemann2014realtime,penco2018robust,
+darvish2019wholebody,rouxel2022multicontact,he2024h2o}.
+
+The human upper limb is highly mobile and is the most direct carrier of manipulation intent.
+Compared with a joystick or discrete commands, generating robot arm targets directly from the
+motion of the operator's upper arm and forearm requires less training and makes demonstration
+more intuitive. Motion transfer from human to robot is, however, not a simple copy. Humans and
+robots differ in link lengths, joint axis definitions, ranges of motion and dynamic capabilities,
+and the measurement is affected by sensor placement, occlusion, nearby metal, time delay and data
+loss. Without calibration, joint limits and collision protection, a motion that looks natural for
+the human can turn into a target that the robot cannot reach or cannot execute safely.
+
+Human motion can be measured with optical markers, ordinary cameras, inertial sensors or
+electromagnetic tracking. Optical systems provide a convenient external reference but depend on a
+clear line of sight and a prepared room. Markerless vision is easy to set up, but depth,
+occlusion and fast motion still affect the result~\cite{cao2017realtime}. Inertial sensors suit
+wearable use, but their joint angles depend on a sensor-to-segment calibration and may drift
+\cite{seel2014imu,cutti2008ambulatory,zabat2019multiple}. Electromagnetic tracking directly
+outputs 6-degree-of-freedom poses and does not need a camera to see the body, which makes it
+suitable for close-range upper-limb measurement; its accuracy, however, depends on the workspace,
+metal interference and how the sensors are mounted~\cite{milne1996accuracy,frantz2003accuracy,
+franz2014electromagnetic}. How to turn electromagnetic poses reliably into human joint angles
+and map them safely to a real humanoid robot is therefore a practical problem that concerns the
+whole system.
+
+\section{Scope and Approach}
+\label{sec:ch1_objectives}
+
+This thesis studies how to control the left arm of a Unitree G1 in real time with a wearable
+electromagnetic tracker. The operator wears one electromagnetic transmitter on the chest and one
+receiver each on the upper arm and the forearm. From the poses of the two receivers, the system
+estimates five degrees of freedom of the human left arm, namely shoulder pitch, roll and yaw,
+elbow flexion and forearm rotation, and converts them into joint targets for the G1 left arm.
+The work consists of three parts: human motion measurement, robot execution and experimental
+evaluation.
+
+The difficulty in measuring the human arm is that a receiver reports its own pose, whereas
+retargeting needs the directions of the arm segments and the joint angles. The position and
+orientation of the receivers change each time they are put on, so fixed offsets obtained earlier
+cannot be reused~\cite{picerno2019upper,zabat2019multiple,adjel2025influence}. This thesis
+therefore uses a multi-pose mounting calibration: each time the receivers are put on, the operator
+takes seven reference poses, from which the system estimates the relation between the receivers
+and the upper arm and forearm, and the residuals of the poses decide whether the calibration may
+be used on the real robot. In addition, with only two receivers some degrees of freedom are
+coupled in certain poses. When the elbow is nearly straight, the upper arm and forearm are almost
+collinear, shoulder axial rotation and forearm rotation turn about the same axis, and the
+measurement only determines their sum; the online estimation has to detect such poses to avoid
+jumps in the result.
+
+The difficulty in robot execution is that a human motion target may exceed the joint limits of
+G1 or drive the robot arm into its own torso~\cite{khatib1986realtime,ames2017cbf,
+ericson2004realtime}. Communication may also be delayed or interrupted, and switching control
+between the official controller and this system may cause jumps. This thesis builds a safety
+chain between the retargeting node and the Unitree Arm SDK (Software Development Kit): after the human estimates are mapped
+to the G1 left arm by joint meaning, they pass joint limits, rate limits and torso collision
+protection in turn; on the robot side, the targets are checked for timeouts, and control is
+handed over with gradual take-over and gradual release.
+
+The experiments evaluate each of these parts. Repeated calibrations test the stability of the
+calibration; an independent two-phone vision system evaluates the accuracy of the human pose
+estimate; a comparison of targets before and after protection on a recorded motion evaluates the
+torso collision protection; and static holding and dynamic tracking at two speeds on the real G1
+evaluate the execution performance.
+
+\section{Thesis Structure}
+\label{sec:ch1_structure}
+
+The thesis has seven chapters. The remaining chapters are organised as follows.
+
+Chapter~\ref{chap:literature_review} reviews related work on measuring human upper-limb motion,
+sensor-to-segment calibration, motion retargeting from human to humanoid and safe execution on
+real robots, and explains why electromagnetic tracking is chosen.
+
+Chapter~\ref{chap:system_design_modeling} presents the overall system design, including the
+electromagnetic tracking devices, the G1 platform, the computing and communication equipment, the
+software nodes and the two data paths for simulation and the real robot.
+
+Chapter~\ref{chap:adaptive_calibration_arm_estimation} describes the mounting calibration and the
+online arm pose estimation, including the coordinate frames and five-degree-of-freedom model, the
+multi-pose calibration, the online angle estimation and the handling of unobservable poses.
+
+Chapter~\ref{chap:g1_safe_retargeting_execution} presents the mapping from human motion to the G1
+left arm, the torso collision protection, the communication from ROS~2 (Robot Operating System 2) to the host and the
+take-over, tracking and release procedure.
+
+Chapter~\ref{chap:experimental_results} reports the experimental results, including repeated
+calibration, the two-phone vision comparison, torso collision protection and tracking on the real
+G1.
+
+Chapter~\ref{chap:conclusion} summarises the work and discusses its limitations and future
+research directions.

@@ -1,0 +1,366 @@
+% Chapter 5 (English). Translated from thesis_chapter5_draft_zh.tex.
+
+\chapter[Retargeting and Safe Execution on the G1]{Five-DOF Motion Retargeting and Safe Execution on the G1}
+\label{chap:g1_safe_retargeting_execution}
+
+\section{Problem and Scope}
+\label{sec:ch5_problem_scope}
+
+Chapter~\ref{chap:adaptive_calibration_arm_estimation} outputs the five-DOF state of the human
+left arm
+\begin{equation}
+  \hat{\boldsymbol q}_h=
+  \begin{bmatrix}
+    q_p&q_r&q_y&q_e&q_w
+  \end{bmatrix}^{\mathrm T},
+  \label{eq:ch5_human_state}
+\end{equation}
+whose components are shoulder pitch, shoulder roll, shoulder yaw, elbow extension and forearm
+rotation. These variables use the same joint order, zero positions and positive
+directions as the Unitree G1 left arm, so no inverse kinematics for an end-effector position
+is needed. However, the human arm and the G1 arm differ in segment length, joint range,
+collision geometry and actuation, and the measurement chain can drop frames or jump for a
+single frame. The human angles therefore cannot be sent to the robot directly. This chapter
+adds joint limits, collision protection, interface separation and closed-loop protection on
+the real robot between human estimation and robot execution.
+
+The notation in this chapter follows the position of a signal in the execution chain:
+$\boldsymbol q_c$ is the safe target output on the ROS side, $\boldsymbol q_b$ is the target
+after the bridge clips it to the take-over envelope, $\boldsymbol q_d$ is the command finally
+sent to the Arm SDK, and $\boldsymbol q_{\mathrm{act}}$ is the joint angle measured by the
+encoders. The tracking error in Chapter~\ref{chap:experimental_results} is the difference
+between $\boldsymbol q_d$ and $\boldsymbol q_{\mathrm{act}}$.
+
+\subsection{Software Interfaces}
+\label{subsec:ch5_interfaces_messages}
+
+The nodes for reading the EM data, calibration, human estimation and target generation run in
+ROS~2. The publish/subscribe model of ROS~2 decouples modules that run at different rates and
+uses DDS as the underlying middleware~\cite{macenski2022ros2,omg2015dds}. The poses of the two
+receivers are passed as \texttt{geometry\_msgs/}\allowbreak\texttt{PoseStamped} messages with a timestamp and a
+frame ID. They enter calibration or online estimation only when both timestamp and frame meet
+the synchronisation conditions.
+
+On the robot side, the Unitree SDK interfaces are used. \texttt{LowState} is a read-only
+low-level state stream with motor encoder angles, joint velocities, IMU data and the current
+motion mode. Through \texttt{rt/arm\_sdk}, the Arm SDK receives arm joint positions,
+PD (proportional-derivative) gains, optional feedforward torques and a blending weight that sets
+how much the Arm SDK controls the arm.
+
+\subsection{Real-Robot Execution Chain}
+\label{subsec:ch5_real_execution_path}
+
+Figure~\ref{fig:ch3_real_robot_path} shows the execution chain at the level of nodes and
+topics. Figure~\ref{fig:ch5_system_paths} shows the safety steps that a target passes through
+along this chain. The left column, in the ROS~2 container, turns the human estimate into the
+safe target $\boldsymbol q_c$. The right column, in the safety bridge on the host, turns it into
+the Arm SDK command $\boldsymbol q_d$. Each step can reject, hold or release. Standing and
+balance are handled by the official G1 motion controller (FSM 500); the safety bridge only
+changes the arm reference through \texttt{rt/arm\_sdk}.
+\begin{figure}[htbp]
+  \centering
+  \adjustbox{max width=\linewidth}{\input{figures/ch5_fig_safety_chain.tex}}
+  \caption{Layered safety chain for the G1 left arm}
+  \label{fig:ch5_system_paths}
+\end{figure}
+
+\section{Mapping Human Motion to Robot Joint Targets}
+\label{sec:ch5_human_robot_mapping}
+
+The human model and the G1 left arm use the same order of five joints. The five estimated
+variables are assigned directly to the robot joints with the same function, as listed in
+Table~\ref{tab:ch5_semantic_mapping}. This gives the robot reference $\boldsymbol q_r$ before
+any safety processing. The retargeting node updates only these five components of the full
+joint vector. At take-over, the bridge records the actual waist and arm posture from
+\texttt{LowState}. Joints that are not enabled keep their take-over values, and only the
+selected left-arm joints gradually follow the human target. A difference between the default
+model posture and the real standing posture therefore does not cause a step.
+
+\begin{table}[htbp]
+  \centering
+  \caption{Human five-DOF variables and G1 left-arm joints}
+  \label{tab:ch5_semantic_mapping}
+  \begin{tabularx}{\linewidth}{@{}lXXX@{}}
+    \toprule
+    Human variable & G1 joint & Motion & Zero position \\
+    \midrule
+    $q_p$ & left shoulder pitch & Forward/backward swing & Upper arm pointing down \\
+    $q_r$ & left shoulder roll & Abduction/\allowbreak adduction & Upper arm at the side of the body \\
+    $q_y$ & left shoulder yaw & Axial rotation of the humerus & Calibration reference plane \\
+    $q_e$ & left elbow & Change from about $90^\circ$ of flexion towards extension & Elbow flexed at about $90^\circ$ \\
+    $q_w$ & left wrist roll & Forearm rotation & Neutral forearm rotation in the DOWN pose \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+For each left-arm joint $i$, the reference $q_{r,i}$ is first clipped to the absolute limits in
+the G1 URDF (Unified Robot Description Format):
+\begin{equation}
+  q_i^{\mathrm{lim}}=
+  \operatorname{clip}(q_{r,i},q_i^{\min},q_i^{\max}),
+  \label{eq:ch5_urdf_clipping}
+\end{equation}
+where $q_i^{\min}$ and $q_i^{\max}$ are the lower and upper limits in
+Table~\ref{tab:ch5_g1_joint_limits}. The clipped target then passes through a first-order
+low-pass filter with a time constant of $0.06\,\mathrm s$ and a rate limit of
+$2.5\,\mathrm{rad/s}$. These suppress receiver noise and single-frame jumps. The actual
+execution speed is set by the stricter rate limit in the bridge, described later.
+
+\begin{table}[htbp]
+  \centering
+  \caption{Absolute left-arm joint limits of the current G1 model}
+  \label{tab:ch5_g1_joint_limits}
+  \begin{tabular}{@{}lrrrr@{}}
+    \toprule
+    Joint & Min/rad & Max/rad & Min/$^\circ$ & Max/$^\circ$ \\
+    \midrule
+    shoulder pitch & $-3.0892$ & $2.6704$ & $-177.0$ & $153.0$ \\
+    shoulder roll  & $-1.5882$ & $2.2515$ & $-91.0$ & $129.0$ \\
+    shoulder yaw   & $-2.6180$ & $2.6180$ & $-150.0$ & $150.0$ \\
+    elbow          & $-1.0472$ & $2.0944$ & $-60.0$ & $120.0$ \\
+    wrist roll     & $-1.9722$ & $1.9722$ & $-113.0$ & $113.0$ \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\section{Left-Arm and Torso Collision Protection}
+\label{sec:ch5_torso_collision}
+
+Joint angles within the URDF limits do not guarantee that the arm stays out of the chest. The
+human torso and the G1 torso differ in shape, and the arm lengths differ as well. When a human
+arm motion close to the chest is mapped to the robot, the upper arm, forearm or hand may enter
+the torso. The target is therefore checked for left-arm and torso collision before it reaches
+the real-robot interface.
+
+The check uses simplified geometry, which is common practice in robot collision
+detection~\cite{ericson2004realtime,pan2012fcl}. The torso is approximated by an AABB
+(axis-aligned bounding box), whose bounds are the minimum and maximum of the torso mesh
+vertices along each axis. The upper arm, forearm and hand are each approximated by a capsule,
+that is, a centre line segment with a fixed radius. The radii are $38$, $36$ and
+$45\,\mathrm{mm}$, slightly larger than the link shells. The segment end points are computed
+by forward kinematics of the G1 URDF. The shoulder itself is attached to the torso, so the
+upper-arm capsule only covers the part from 35\% of the way from shoulder to elbow down to the elbow,
+which is the part that can swing in front of the chest. Figure~\ref{fig:ch5_collision_geometry}
+shows this geometry.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\linewidth]{figures/ch5_collision_geometry.pdf}
+  \caption{Geometry of the torso collision check}
+  \label{fig:ch5_collision_geometry}
+\end{figure}
+
+The distance between arm and torso is expressed by the clearance $d$. For capsule $l$,
+$d_{\mathrm{seg},l}(\boldsymbol q)$ is the shortest distance from its centre segment to the
+torso AABB and $r_l$ is the capsule radius. Their difference is the distance from the surface
+of this arm part to the torso surface. The clearance of the whole left arm is the minimum over
+the three parts:
+\begin{equation}
+  d(\boldsymbol q)=\min_l\left[d_{\mathrm{seg},l}(\boldsymbol q)-r_l\right],
+  \label{eq:ch5_arm_torso_clearance}
+\end{equation}
+where $\boldsymbol q$ contains the five left-arm joint angles. A value $d<0$ means that the
+shapes already intersect. The target must satisfy $d\ge d_{\min}=25\,\mathrm{mm}$. This margin
+covers the geometric simplification and tracking errors.
+
+When the clearance is too small, the target has to be changed to a safe one while keeping as
+much of the human motion as possible. Shoulder roll controls abduction of the upper arm.
+Increasing roll moves the whole arm away from the body, which is the most direct way out of
+the torso. Pitch, yaw, elbow and wrist stay the same, so the overall shape of the arm is kept.
+The filter therefore only increases shoulder roll, and it uses the smallest increase that
+restores the margin:
+\begin{equation}
+  q_r^{\mathrm{safe}}=
+  \min\left\{q_r+\Delta q\,\middle|\,\Delta q\ge0,\;
+  d(q_p,q_r+\Delta q,q_y,q_e,q_w)\ge d_{\min}\right\},
+  \label{eq:ch5_roll_collision_projection}
+\end{equation}
+where $\Delta q$ is the roll correction. The smallest increase is found by a coarse-to-fine
+one-dimensional search, with a maximum correction of $45^\circ$. The target in
+Figure~\ref{fig:ch5_collision_geometry} is an example. It is the frame with the smallest
+clearance in the collision experiment. The clearance between upper arm and torso is
+$-3.7\,\mathrm{mm}$, and after shoulder roll is increased by $14.3^\circ$ it returns to
+$25\,\mathrm{mm}$. Figure~\ref{fig:ch5_collision_mujoco} compares the same target in the MuJoCo
+simulation. If no safe target exists within the correction range, the system holds the safe
+target of the previous frame. The corrected target is also used as the starting point of the
+filter in the next frame, so the target does not jump back and forth near the safety boundary.
+Section~\ref{sec:ch6_collision} evaluates this protection using the recorded clearance and roll
+correction.
+
+\begin{figure}[htbp]
+  \centering
+  \begin{subfigure}[t]{0.48\linewidth}
+    \centering
+    \IfFileExists{figures/ch5_collision_mujoco_off.png}%
+      {\includegraphics[width=\linewidth]{figures/ch5_collision_mujoco_off.png}}%
+      {\fbox{\parbox[c][5cm][c]{0.92\linewidth}{\centering\small Screenshot to be added\\[0.4em]
+        {\ttfamily\footnotesize ch5\_collision\_mujoco\_off.png}\\[0.4em]
+        Collision protection off, left arm enters the torso}}}
+    \caption{Without protection}
+  \end{subfigure}\hfill
+  \begin{subfigure}[t]{0.48\linewidth}
+    \centering
+    \IfFileExists{figures/ch5_collision_mujoco_on.png}%
+      {\includegraphics[width=\linewidth]{figures/ch5_collision_mujoco_on.png}}%
+      {\fbox{\parbox[c][5cm][c]{0.92\linewidth}{\centering\small Screenshot to be added\\[0.4em]
+        {\ttfamily\footnotesize ch5\_collision\_mujoco\_on.png}\\[0.4em]
+        Collision protection on, same target corrected by shoulder roll}}}
+    \caption{With protection}
+  \end{subfigure}
+  \caption{Left-arm posture in the MuJoCo simulation with and without collision protection}
+  \label{fig:ch5_collision_mujoco}
+\end{figure}
+
+\section{UDP Bridge from ROS~2 to the Host}
+\label{sec:ch5_real_robot_interface}
+
+ROS~2 and the EM sensor nodes run in a Docker container with fixed dependency versions. The
+Unitree Python SDK runs in a separate environment on the host and accesses the physical network
+interface directly. ROS~2 and the Unitree SDK are both based on DDS, but they use different
+message types, runtime environments and communication domains. The nodes in the container
+therefore do not publish Unitree commands themselves. Instead, they send the five left-arm
+target angles to the host over local loopback UDP bound only to \texttt{127.0.0.1}. Target
+generation and sending commands to the real robot thus happen in two separate processes.
+
+Each packet has a fixed length and contains a four-byte identifier, a 32-bit wrapping sequence
+number, a monotonic-clock timestamp and five double-precision joint angles. The receiver
+accepts only packets whose length, identifier and values are valid, and it computes the age of
+a target from the time of reception. UDP does not guarantee delivery or order, but real-time
+following only needs the latest target, and an old target is of no use when resent. Once the
+target times out, the bridge stops following and releases smoothly.
+
+\section{Take-Over, Tracking and Release}
+\label{sec:ch5_takeover_tracking}
+
+When the bridge starts, the official controller already keeps the G1 standing, and the arm is
+in the posture given by the official controller. The bridge has to take control of the arm
+without disturbing standing, let the arm follow the human smoothly, and hand control back
+completely at the end or when something goes wrong. These three tasks correspond to the
+handover of control, the limits on commands, and monitoring during operation.
+
+\subsection{Handover of Control}
+\label{subsec:ch5_real_bridge_algorithm}
+
+Figure~\ref{fig:ch5_bridge_states} shows the operating flow of the bridge. After start-up,
+the bridge only reads \texttt{LowState} and the UDP target and sends no commands. The operator
+can see the measured robot angles, the human target and their difference, and starts the
+take-over after checking the start posture and the surrounding space.
+
+The Arm SDK uses a blending weight $w\in[0,1]$ to set how much of the arm command comes from
+the official controller and how much from the Arm SDK. With $w=0$ the arm is fully controlled
+by the official controller, and with $w=1$ fully by the Arm SDK. At take-over, the bridge first
+uses the measured posture as the command and then raises $w$ from 0 to 1 over $20\,\mathrm s$
+along a half-cosine curve (Figure~\ref{fig:ch5_authority_weight}). Because the command matches
+the current posture, the change of weight alone does not move the arm. The half-cosine curve
+has zero slope at both ends, so neither taking nor returning control causes a step.
+
+At the end of take-over, the arm is still at the start posture, and the human target is
+usually different. To avoid a large initial catch-up motion, the bridge checks near the end of
+take-over whether the human target is steady. While the operator stays still, the arm first
+moves to the human target at no more than $2^\circ/\mathrm s$, and tracking starts after that.
+During tracking, the target of each joint is also limited to an experimental envelope centred
+on the take-over posture, which gives $\boldsymbol q_b$.
+
+Tracking ends in one of two ways: the trial ends normally, or a check fails. Both cases use
+the same release: the command is fixed at the current measured posture, $w$ falls to 0 along a
+half-cosine curve (3 to 20\,s), and several zero-weight commands are then sent, so that control
+returns to the official controller. After release, the full-rate log is saved for computing
+errors and safety metrics in Chapter~\ref{chap:experimental_results}.
+
+\begin{figure}[htbp]
+  \centering
+  \input{figures/ch5_fig_bridge_states.tex}
+  \caption{Operating flow of the G1 Arm SDK safety bridge}
+  \label{fig:ch5_bridge_states}
+\end{figure}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\linewidth]{figures/ch5_authority_weight.pdf}
+  \caption{Arm SDK blending weight during take-over and release}
+  \label{fig:ch5_authority_weight}
+\end{figure}
+
+\subsection{Command Rate Limit and Lag Guard}
+\label{subsec:ch5_rate_lag_guard}
+
+Human motion can be fast, while real-robot trials need smooth and predictable arm motion. The
+bridge therefore limits the command increment in each control cycle of
+$\Delta t=0.02\,\mathrm s$:
+\begin{equation}
+  q_{d,i}(k)=q_{d,i}(k-1)+
+  \operatorname{clip}\left(
+  q_{b,i}(k)-q_{d,i}(k-1),
+  -\dot q_{i,\max}\Delta t,
+  \dot q_{i,\max}\Delta t
+  \right),
+  \label{eq:ch5_bridge_rate_limit}
+\end{equation}
+where $q_{d,i}(k)$ is the command sent to joint $i$ in cycle $k$ and $\dot q_{i,\max}$ is the
+maximum allowed command speed. Formal tests first use $5^\circ/\mathrm s$ and, once these pass,
+$8^\circ/\mathrm s$.
+
+The rate limit only constrains the command; the actual joint may fall behind because of load
+or low gains. If the command keeps moving, the difference between command and measured angle
+grows, and once the joint catches up it moves quickly. The bridge therefore also monitors the
+tracking error $e_i=q_{d,i}-q_{\mathrm{act},i}$, defined as in Section~\ref{sec:ch6_g1}. When
+the error reaches $4^\circ$, the command stops moving in the direction that increases the
+error but may move back towards the measured position, so that the joint can catch up. When
+the error reaches $5^\circ$, the trial stops and the release starts.
+
+\subsection{Position Command and Gravity Feedforward}
+\label{subsec:ch5_arm_sdk_command}
+
+The bridge sends the position $q_{d,i}$, zero velocity and PD gains ($K_p=60$, $K_d=1.5$) to
+the controlled joints. With position PD control alone, the torque that holds the arm against
+gravity can only come from a position error, so the arm sits slightly below the target and
+lags when it is raised. Gravity compensation is a common way to reduce this
+error~\cite{lynch2017modern}. The bridge adds a low-amplitude sinusoidal feedforward to
+shoulder pitch and shoulder roll:
+\begin{equation}
+  \tau_p^{\mathrm{ff}}=w\,\tau_{p,\max}\sin(q_p),\qquad
+  \tau_r^{\mathrm{ff}}=w\,\tau_{r,\max}\sin(q_r-q_{r,0}),
+  \label{eq:ch5_gravity_ff}
+\end{equation}
+where $\tau_p^{\mathrm{ff}}$ and $\tau_r^{\mathrm{ff}}$ are the feedforward torques of the two
+joints, $\tau_{p,\max}$ and $\tau_{r,\max}$ are their peak values, and $q_{r,0}$ is the
+hanging-arm reference measured at take-over. The gravity torque is zero when the arm hangs down
+and largest when the arm is horizontal. The sine term approximates this change but ignores
+multi-link coupling and inertial forces. The feedforward is multiplied by the weight $w$, so it
+fades in and out together with the Arm SDK weight. In the formal trials, the peak value is
+$3\,\mathrm{N\,m}$ for both joints, and the elbow and wrist have no feedforward.
+
+\subsection{Monitoring During Operation}
+\label{sec:ch5_monitoring_release}
+
+During tracking, the bridge checks three groups of signals: inputs, arm and body. For the
+inputs, a timeout of the UDP target or of \texttt{LowState}, a non-finite value, or a source
+target outside the URDF limits means that the data can no longer be trusted. For the arm, the
+measured speed of the enabled joints is checked in addition to the tracking error. For the
+body, the body tilt and the speed of non-target joints show whether the arm motion affects
+standing. Non-target joints are the legs, the waist, the right arm and the left-arm joints not
+enabled in the current trial. Operator movement during alignment also ends the run. The
+thresholds are listed in Table~\ref{tab:ch5_safety_thresholds} and stay the same in all formal
+trials of Section~\ref{sec:ch6_g1}. Any triggered check leads to the smooth release described
+above. If a fast, uncontrolled motion occurs, the person on site presses the physical
+emergency stop.
+
+\begin{table}[htbp]
+  \centering
+  \caption{Main protection thresholds of the safety bridge}
+  \label{tab:ch5_safety_thresholds}
+  \begin{tabularx}{\linewidth}{@{}Xll@{}}
+    \toprule
+    Check & Threshold & Action \\
+    \midrule
+    UDP target timeout & $0.75\,\mathrm s$ & Stop and release \\
+    \texttt{LowState} timeout & $0.20\,\mathrm s$ & Stop and release \\
+    Maximum body roll/pitch & $10^\circ$ & Stop and release \\
+    Non-target joint speed & $0.30\,\mathrm{rad/s}$ & Stop and release \\
+    Measured speed of enabled arm joints & $60^\circ/\mathrm s$ & Stop and release \\
+    Tracking error, soft limit & $4^\circ$ & Pause commands that increase the error \\
+    Tracking error, hard limit & $5^\circ$ & Stop and release \\
+    Command speed & $5$ or $8^\circ/\mathrm s$ & Clip in every cycle \\
+    \bottomrule
+  \end{tabularx}
+\end{table}

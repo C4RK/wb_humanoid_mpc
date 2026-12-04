@@ -1,8 +1,8 @@
-% 图：七个安装标定参考姿势（实拍照片）。需要：\usepackage{graphicx,subcaption}
+% Figure: seven mounting-calibration reference poses on the SMPL-X body (scripts/smplx_reference_poses.py + render_ch4_reference_poses.py).
 % 照片放入 figures/ 后自动替换占位框，文件名如下（.jpg；改用 .png 时同步修改 \chFourPose 的扩展名）：
 %   ch4_pose_down.jpg  ch4_pose_forward_30.jpg  ch4_pose_forward_60.jpg  ch4_pose_forward.jpg
 %   ch4_pose_sideways.jpg  ch4_pose_straight_down.jpg  ch4_pose_straight_forward.jpg
-% 建议：同一机位、同一背景；前举类姿势拍侧面，SIDEWAYS 拍正面；画面中保留躯干和整条左臂。
+% 建议：同一机位、同一背景；前举类姿势拍侧面，Sideways 拍正面；画面中保留躯干和整条左臂。
 \captionsetup[subfigure]{font=footnotesize}
 \def\chFourPoseW{0.235\linewidth}
 \providecommand{\chFourPose}[3]{%
@@ -14,13 +14,13 @@
         {\ttfamily\tiny ch4\_pose\_\detokenize{#1}.jpg}\\[0.3em]#3}}}%
     \caption{#2}
   \end{subfigure}}
-\chFourPose{down}{DOWN}{upper arm down, elbow $90^\circ$}\hfill
-\chFourPose{forward_30}{FORWARD\_30}{forward $30^\circ$, elbow bent}\hfill
-\chFourPose{forward_60}{FORWARD\_60}{forward $60^\circ$, elbow bent}\hfill
-\chFourPose{forward}{FORWARD}{forward $90^\circ$, elbow bent}\\[0.6em]
+\chFourPose{down}{Down}{upper arm down, elbow $90^\circ$}\hfill
+\chFourPose{forward_30}{Forward\_30}{forward $30^\circ$, elbow bent}\hfill
+\chFourPose{forward_60}{Forward\_60}{forward $60^\circ$, elbow bent}\hfill
+\chFourPose{forward}{Forward}{forward $90^\circ$, elbow bent}\\[0.6em]
 \def\chFourPoseW{0.30\linewidth}%
 \hspace*{\fill}%
-\chFourPose{sideways}{SIDEWAYS}{sideways $90^\circ$, elbow straight}\hfill
-\chFourPose{straight_down}{STRAIGHT\_DOWN}{down, elbow straight}\hfill
-\chFourPose{straight_forward}{STRAIGHT\_FORWARD}{forward $90^\circ$, elbow straight}%
+\chFourPose{sideways}{Sideways}{sideways $90^\circ$, elbow straight}\hfill
+\chFourPose{straight_down}{Straight\_down}{down, elbow straight}\hfill
+\chFourPose{straight_forward}{Straight\_forward}{forward $90^\circ$, elbow straight}%
 \hspace*{\fill}

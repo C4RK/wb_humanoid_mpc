@@ -159,7 +159,7 @@ def fig_calibration(formal_dir: Path, out_dir: Path) -> None:
     up = np.array([r["upper_reference_max_deg"] for r in rows])
     fo = np.array([r["forearm_reference_max_deg"] for r in rows])
     bars(ax, up, fo, "Upper arm", "Forearm", UPPER, FOREARM)
-    limit(ax, 15.0, "upper-arm hard limit 15°", UPPER, ha="left")
+    limit(ax, 15.0, "upper arm hard limit 15°", UPPER, ha="left")
     limit(ax, 20.0, "forearm robot-use limit 20°", FOREARM, ha="left")
     ax.set_ylim(0, 29)
     ax.set_ylabel("Max. reference residual (°)")
@@ -175,7 +175,7 @@ def fig_calibration(formal_dir: Path, out_dir: Path) -> None:
     limit(ax, 65.0, "max. limit 65 mm", C["blue"], ha="left")
     ax.set_ylim(0, 92)
     ax.set_ylabel("Position model error (mm)")
-    ax.set_title("(c) Upper-arm affine position model")
+    ax.set_title("(c) Upper arm affine position model")
     ax.legend(loc="upper left", ncol=2, fontsize=6.8, columnspacing=1.0, handlelength=1.6)
 
     # (d) elbow reference fit
@@ -398,8 +398,8 @@ def fig_collision(formal_dir: Path, out_dir: Path) -> dict:
     tb, rb, sb, ab = break_gaps(t, raw, safe, adj, max_gap=0.1)
     a0.axhline(margin, color=C["black"], lw=0.7, ls=(0, (4, 3)), zorder=2,
                label=f"{margin:.0f} mm margin")
-    a0.plot(tb, rb, color=C["verm"], lw=0.8, zorder=3, label="Before guard")
-    a0.plot(tb, sb, color=C["blue"], lw=1.1, zorder=4, label="After guard")
+    a0.plot(tb, rb, color=C["verm"], lw=0.8, zorder=3, label="Before protection")
+    a0.plot(tb, sb, color=C["blue"], lw=1.1, zorder=4, label="After protection")
     k = int(np.argmin(raw))
     a0.annotate(f"min {raw[k]:.1f} mm", (t[k], raw[k]), xytext=(14, 6), textcoords="offset points",
                 fontsize=6.8, color=C["verm"], va="center",
@@ -407,7 +407,7 @@ def fig_collision(formal_dir: Path, out_dir: Path) -> dict:
     a0.set_ylim(-10, 155)
     a0.set_ylabel("Min. torso clearance (mm)")
     a0.legend(loc="upper left", ncol=4)
-    a0.set_title("(a) Clearance of the same target frame before and after the guard",
+    a0.set_title("(a) Torso clearance before and after protection",
                  fontweight="normal")
 
     a1.plot(tb, ab, color=C["purple"], lw=0.9, zorder=3)
@@ -421,7 +421,7 @@ def fig_collision(formal_dir: Path, out_dir: Path) -> dict:
     a1.legend(handles=[Line2D([], [], marker="v", ls="", ms=3.5, color=C["black"],
                               label="correction > 5°")],
               loc="upper left")
-    a1.set_title("(b) Guard intervention", fontweight="normal")
+    a1.set_title("(b) Shoulder roll correction", fontweight="normal")
     fig.tight_layout(h_pad=0.6)
     save(fig, "collision_guard_clearance", out_dir)
 
@@ -456,7 +456,7 @@ def fig_g1_summary(groups, out_dir: Path) -> dict:
     titles = ("(a) RMSE", "(b) P95 absolute error", "(c) Mean signed error")
     for ax, title in zip(axes, titles):
         ax.set_xticks(x)
-        ax.set_xticklabels(["Sh. pitch", "Sh. roll", "Sh. yaw", "Elbow", "Wrist"],
+        ax.set_xticklabels(["Pitch", "Roll", "Yaw", "Elbow", "Wrist"],
                            rotation=35, ha="right", fontsize=7)
         ax.grid(axis="x", visible=False)
         ax.set_title(title, fontweight="normal")

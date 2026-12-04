@@ -17,7 +17,7 @@
   \end{bmatrix}^{\mathrm T},
   \label{eq:ch5_human_state}
 \end{equation}
-其中五个分量依次表示肩部 pitch、肩部 roll、肩部 yaw、肘部伸展量和前臂旋前/旋后。
+其中五个分量依次表示肩部 pitch、肩部 roll、肩部 yaw、肘部伸展量和前臂旋转。
 这些变量采用与 Unitree G1 左臂相同的关节顺序、零位和正方向，因此不需要再求解以末端位置
 为目标的逆运动学。但人体与 G1 在臂长、关节范围、碰撞几何和驱动能力上不同，测量链也可能
 出现丢帧和瞬时跳变，人体角度不能直接发送给机器人。本章在人体估计与机器人执行之间加入
@@ -32,15 +32,15 @@ $\boldsymbol q_{\mathrm{act}}$ 之差。
 \subsection{软件接口}
 \label{subsec:ch5_interfaces_messages}
 
-电磁采集、标定、人体估计和目标生成节点运行在 ROS~2 中。ROS~2 的发布/订阅模型便于解耦
+读取电磁数据、标定、人体估计和目标生成的节点运行在 ROS~2 中。ROS~2 的发布/订阅模型便于解耦
 不同频率的模块，并以 DDS（Data Distribution Service）作为底层中间件
-~\cite{maruyama2016ros2,omg2015dds}。两个接收器的位姿以带时间戳和坐标系标识的
-\texttt{geometry\_msgs/PoseStamped} 消息传递，只有时间戳和坐标系均满足同步条件时才进入
+~\cite{macenski2022ros2,omg2015dds}。两个接收器的位姿以带时间戳和坐标系标识的
+\texttt{geometry\_msgs/}\allowbreak\texttt{PoseStamped} 消息传递，只有时间戳和坐标系均满足同步条件时才进入
 标定或在线估计。
 
 机器人侧使用 Unitree SDK 接口。\texttt{LowState} 是只读的低层状态流，包含电机
 编码器角、关节速度、IMU 和当前运动模式；Arm SDK 通过 \texttt{rt/arm\_sdk} 接收手臂位置、
-PD（proportional-derivative）增益、可选前馈力矩和控制权混合权重。
+PD（proportional-derivative）增益、可选前馈力矩，以及决定 Arm SDK 对手臂控制程度的混合权重。
 
 \subsection{真机执行链}
 \label{subsec:ch5_real_execution_path}
@@ -48,8 +48,8 @@ PD（proportional-derivative）增益、可选前馈力矩和控制权混合权�
 节点与话题层面的执行链见图~\ref{fig:ch3_real_robot_path}。目标在这条链上依次经过的安全
 处理如图~\ref{fig:ch5_system_paths} 所示：左列在 ROS~2 容器中把人体估计转换为安全目标
 $\boldsymbol q_c$，右列在宿主机安全桥中把它转换为 Arm SDK 命令 $\boldsymbol q_d$；每一级
-都有拒绝、保持或释放的出口。G1 官方运动控制器（FSM 500）负责站立和平衡，本项目只通过
-\texttt{rt/arm\_sdk} 修改手臂参考，因此本章不涉及全身平衡控制。
+都有拒绝、保持或释放的出口。站立和平衡由 G1 官方运动控制器（FSM 500）负责，安全桥只通过
+\texttt{rt/arm\_sdk} 修改手臂参考。
 \begin{figure}[htbp]
   \centering
   \input{figures/ch5_fig_safety_chain.tex}
@@ -60,11 +60,11 @@ $\boldsymbol q_c$，右列在宿主机安全桥中把它转换为 Arm SDK 命令
 \section{人体动作到机器人关节目标的映射}
 \label{sec:ch5_human_robot_mapping}
 
-\subsection{关节语义的直接对应}
-\label{subsec:ch5_semantic_mapping}
-
 人体模型与 G1 左臂采用相同的五关节顺序，五个估计量按表~\ref{tab:ch5_semantic_mapping}
 直接赋给具有同一功能的机器人关节，得到未经安全处理的机器人参考 $\boldsymbol q_r$。
+重定向节点只更新完整关节向量中的这五个分量。真机桥在接管时从 \texttt{LowState} 记录腰部
+和双臂的实际姿态，未启用的关节保持接管值，只有选定的左臂关节逐步跟随人体目标，因此默认
+模型姿态与真实站立姿态之间的差异不会造成阶跃。
 
 \begin{table}[htbp]
   \centering
@@ -78,22 +78,12 @@ $\boldsymbol q_c$，右列在宿主机安全桥中把它转换为 Arm SDK 命令
     $q_r$ & left shoulder roll & 外展/内收 & 大臂位于身体侧面 \\
     $q_y$ & left shoulder yaw & 肱骨轴向旋转 & 标定参考平面 \\
     $q_e$ & left elbow & 从约 $90^\circ$ 弯曲向伸直的变化量 & 约 $90^\circ$ 弯肘 \\
-    $q_w$ & left wrist roll & 前臂旋前/旋后 & DOWN 参考姿态的中立转掌位置 \\
+    $q_w$ & left wrist roll & 前臂旋转 & DOWN 参考姿态的中立转掌位置 \\
     \bottomrule
   \end{tabularx}
 \end{table}
 
-\subsection{机器人关节向量的构造}
-\label{subsec:ch5_full_joint_vector}
-
-重定向节点只更新完整关节向量中的左臂五个分量。真机桥在接管时从 \texttt{LowState} 记录腰部
-和双臂的实际姿态，未启用的关节保持接管值，只有选定的左臂关节逐步跟随人体目标，从而避免
-默认模型姿态与真实站立姿态不同造成阶跃。
-
-\subsection{关节限位与时间平滑}
-\label{subsec:ch5_urdf_limits}
-
-对每个左臂关节 $i$，首先按 G1 URDF 中的绝对限位裁剪：
+对每个左臂关节 $i$，参考值 $q_{r,i}$ 先按 G1 URDF 中的绝对限位裁剪：
 \begin{equation}
   q_i^{\mathrm{lim}}=
   \operatorname{clip}(q_{r,i},q_i^{\min},q_i^{\max}),
@@ -123,20 +113,16 @@ $\boldsymbol q_c$，右列在宿主机安全桥中把它转换为 Arm SDK 命令
 \section{左臂与躯干碰撞保护}
 \label{sec:ch5_torso_collision}
 
-关节角处于 URDF 限位内，并不能保证手臂不会穿过胸部：肩 roll 向身体内侧运动时，上臂、
-前臂或手部可能进入躯干。因此，目标在进入真机接口之前还要经过一个计算量固定的左臂与躯干
-碰撞过滤器。
+关节角处于 URDF 限位内，并不能保证手臂不会穿过胸部。人体与 G1 的躯干形状和臂长不同，
+人体手臂贴近胸前的动作映射到机器人上，可能使上臂、前臂或手部进入躯干。因此，目标在
+进入真机接口之前还要经过左臂与躯干的碰撞检查。
 
-\paragraph{几何模型。}
-过滤器根据 G1 URDF 的关节变换计算左臂正运动学，得到肩 yaw 点、肘点、腕点和手部末端点
-（手部沿腕部局部 $+x$ 方向延伸 $0.235\,\mathrm m$）。躯干用躯干坐标系中的轴对齐包围盒
-AABB（axis-aligned bounding box）近似，其边界取自躯干网格顶点的逐轴最小值和最大值。上臂
-远端、前臂和手部分别用胶囊体（中心线段加固定半径）近似，半径依次为 $38$、$36$ 和
-$45\,\mathrm{mm}$，取值保守覆盖链接外壳。由于肩部本身与躯干相连，上臂胶囊从肩 yaw 点到
-肘点连线的 35\% 处开始，只保护可能摆入胸部的远端部分。这类包围体和距离查询是机器人碰撞
-检测中的常用方法~\cite{ericson2004realtime,pan2012fcl}。几何体如
-图~\ref{fig:ch5_collision_geometry} 所示，图中目标取自碰撞实验中间隙最小的一帧：未保护时上臂
-胶囊与躯干的间隙为 $-3.7\,\mathrm{mm}$，仅把肩 roll 增大 $14.3^\circ$ 后间隙恢复到 $25\,\mathrm{mm}$。
+检查采用简化几何体，这是机器人碰撞检测中的常用做法~\cite{ericson2004realtime,pan2012fcl}。
+躯干用一个轴对齐包围盒 AABB（axis-aligned bounding box）近似，其边界取自躯干网格顶点在各
+坐标轴上的最小值和最大值。上臂、前臂和手部各用一个胶囊体近似，即一条中心线段加上固定半径，
+半径依次为 $38$、$36$ 和 $45\,\mathrm{mm}$，略大于对应连杆的外壳。线段端点由 G1 URDF 的
+正运动学求出。肩部本身与躯干相连，因此上臂胶囊只覆盖从肩到肘 35\% 处至肘部的一段，也就是可能
+摆入胸前的部分。图~\ref{fig:ch5_collision_geometry} 给出了这些几何体。
 
 \begin{figure}[htbp]
   \centering
@@ -145,43 +131,65 @@ $45\,\mathrm{mm}$，取值保守覆盖链接外壳。由于肩部本身与躯干
   \label{fig:ch5_collision_geometry}
 \end{figure}
 
-\paragraph{间隙计算。}
-对第 $l$ 个胶囊体，先精确计算其中心线段到躯干 AABB 的最短欧氏距离
-$d_{\mathrm{seg},l}(\boldsymbol q)$，再减去胶囊半径 $r_l$，得到手臂表面到躯干盒表面的
-间隙；整条左臂的间隙取三个胶囊体中的最小值：
+手臂与躯干的距离用间隙 $d$ 表示。对第 $l$ 个胶囊体，$d_{\mathrm{seg},l}(\boldsymbol q)$
+为其中心线段到躯干 AABB 的最短距离，$r_l$ 为胶囊半径，二者之差就是该段手臂表面到躯干表面
+的距离。整条左臂的间隙取三段中的最小值：
 \begin{equation}
-  d(\boldsymbol q)=\min_l\left[d_{\mathrm{seg},l}(\boldsymbol q)-r_l\right].
+  d(\boldsymbol q)=\min_l\left[d_{\mathrm{seg},l}(\boldsymbol q)-r_l\right],
   \label{eq:ch5_arm_torso_clearance}
 \end{equation}
-$d<0$ 表示几何体已经相交。系统要求 $d\ge d_{\min}=25\,\mathrm{mm}$，这一裕度用于吸收
-几何简化、跟踪误差和小幅结构偏差。
+其中 $\boldsymbol q$ 为左臂五个关节角。$d<0$ 表示几何体已经相交。目标须满足
+$d\ge d_{\min}=25\,\mathrm{mm}$，这一裕度用于覆盖几何简化和跟踪误差。
 
-\paragraph{肩 roll 投影。}
-若目标满足 $d(\boldsymbol q)\ge d_{\min}$，过滤器不作修改。否则保持 pitch、yaw、elbow 和
-wrist 不变，只增大左肩 roll，使手臂向躯干外侧移开，并取恢复安全裕度所需的最小增量：
+间隙不足时，需要把目标修改为一个安全目标，同时尽量保留人体动作。肩 roll 控制大臂外展，
+增大 roll 会使整条手臂向身体外侧移开，是离开躯干最直接的方向；pitch、yaw、肘部和腕部保持
+不变，手臂的整体形状也就不变。因此，过滤器只增大肩 roll，并取恢复裕度所需的最小增量：
 \begin{equation}
   q_r^{\mathrm{safe}}=
   \min\left\{q_r+\Delta q\,\middle|\,\Delta q\ge0,\;
-  d(q_p,q_r+\Delta q,q_y,q_e,q_w)\ge d_{\min}\right\}.
+  d(q_p,q_r+\Delta q,q_y,q_e,q_w)\ge d_{\min}\right\},
   \label{eq:ch5_roll_collision_projection}
 \end{equation}
-实现中先以 $1^\circ$ 步长向外搜索，最大修正 $45^\circ$ 且不超过 shoulder roll 上限，找到
-安全区间后再二分细化。若在该范围内找不到安全目标，则保持上一帧已经验证的安全目标；若上一帧
-也不可用，则当前帧不发布。修正后的目标同时写回滤波器状态，避免下一帧在安全边界附近反复
-修正。每帧的原始间隙、安全间隙、最近连杆和 roll 修正量均被记录，
-第~\ref{sec:ch6_collision} 节据此评价碰撞保护。
+其中 $\Delta q$ 为 roll 的修正量。这个最小增量通过先粗后细的一维搜索求得，修正量最大为
+$45^\circ$。以图~\ref{fig:ch5_collision_geometry} 中的目标为例，它取自碰撞实验中间隙最小的
+一帧：上臂与躯干的间隙为 $-3.7\,\mathrm{mm}$，肩 roll 增大 $14.3^\circ$ 后，间隙恢复到
+$25\,\mathrm{mm}$。图~\ref{fig:ch5_collision_mujoco} 是同一目标在 MuJoCo 仿真中的对比。
+若在修正范围内找不到安全目标，系统保持上一帧的安全目标。修正后的目标
+也作为下一帧滤波的起点，避免目标在安全边界附近来回跳动。第~\ref{sec:ch6_collision} 节用记录
+下来的间隙和 roll 修正量评价这一保护。
 
-\section{真机通信与接口隔离}
+\begin{figure}[htbp]
+  \centering
+  \begin{subfigure}[t]{0.48\linewidth}
+    \centering
+    \IfFileExists{figures/ch5_collision_mujoco_off.png}%
+      {\includegraphics[width=\linewidth]{figures/ch5_collision_mujoco_off.png}}%
+      {\fbox{\parbox[c][5cm][c]{0.92\linewidth}{\centering\small 待放入截图\\[0.4em]
+        {\ttfamily\footnotesize ch5\_collision\_mujoco\_off.png}\\[0.4em]
+        关闭碰撞保护，左臂穿入躯干}}}
+    \caption{未保护}
+  \end{subfigure}\hfill
+  \begin{subfigure}[t]{0.48\linewidth}
+    \centering
+    \IfFileExists{figures/ch5_collision_mujoco_on.png}%
+      {\includegraphics[width=\linewidth]{figures/ch5_collision_mujoco_on.png}}%
+      {\fbox{\parbox[c][5cm][c]{0.92\linewidth}{\centering\small 待放入截图\\[0.4em]
+        {\ttfamily\footnotesize ch5\_collision\_mujoco\_on.png}\\[0.4em]
+        开启碰撞保护，同一目标经肩 roll 修正}}}
+    \caption{碰撞保护后}
+  \end{subfigure}
+  \caption{MuJoCo 仿真中碰撞保护前后的左臂姿态}
+  \label{fig:ch5_collision_mujoco}
+\end{figure}
+
+\section{ROS~2 到宿主机的 UDP 桥接}
 \label{sec:ch5_real_robot_interface}
-
-\subsection{ROS 2 到宿主机的 UDP 桥接}
-\label{subsec:ch5_udp_bridge}
 
 ROS~2 和电磁传感器节点运行在 Docker 容器中，以固定依赖版本；Unitree Python SDK 运行在宿主机
 的独立环境中，直接访问物理网卡。ROS~2 与 Unitree SDK 虽然都基于 DDS，但消息类型、运行环境
 和通信域不同。因此，容器内的节点不直接发布 Unitree 命令，而是通过仅绑定
 \texttt{127.0.0.1} 的本机回环 UDP（User Datagram Protocol）把左臂五个目标角发送给宿主机。
-这样，目标生成和真机命令权限分属两个独立进程。
+这样，目标生成和向真机发送命令分属两个独立进程。
 
 每个数据包为固定长度，包含四字节标识、32 位循环序号、单调时钟时间戳和五个双精度关节角。
 接收端只接受长度、标识和数值均有效的数据包，并以接收时间计算目标年龄。UDP 不保证送达和顺序，
@@ -190,19 +198,31 @@ ROS~2 和电磁传感器节点运行在 Docker 容器中，以固定依赖版本
 \section{接管、跟随与释放}
 \label{sec:ch5_takeover_tracking}
 
-\subsection{运行流程}
+真机桥工作时 G1 已经由官方控制器保持站立，手臂也处在官方控制器给出的姿态上。真机桥需要
+在不打扰站立的前提下接管手臂，让手臂平缓地跟随人体，并在结束或出现异常时把手臂
+完整交还给官方控制器。这三点分别对应控制的交接、命令的约束和运行中的监测。
+
+\subsection{控制的交接}
 \label{subsec:ch5_real_bridge_algorithm}
 
-真机桥的运行流程如图~\ref{fig:ch5_bridge_states} 所示。程序启动后先进入只读检查，只读取
-\texttt{LowState} 和 UDP 目标，显示实测角、目标和两者差值，不发送任何命令。操作者确认起始
-姿态和周围空间后，桥接器以实测姿态为初始命令，把 Arm SDK 混合权重 $w$ 在 20 s 内按半余弦
-曲线由 0 增加到 1（图~\ref{fig:ch5_authority_weight}），曲线两端斜率为零，控制权建立时不会
-出现阶跃。若人体目标与机器人起始姿态不同，可在操作者保持静止时以不超过 $2^\circ/\mathrm s$
-的速度先进行对齐。随后进入跟随：每个关节的目标被限制在以接管姿态为中心的实验包络内，得到
-$\boldsymbol q_b$，再经限速和跟踪滞后保护后下发。无论正常结束还是任一检查失败，程序都进入
-同一个平滑释放段：固定当前实测姿态，把权重按半余弦曲线降到 0（3～20 s），最后发送若干零权重
-命令，把控制权交还官方控制器。释放后保存全频率记录，供第~\ref{chap:experimental_results}
-章计算误差和安全指标。
+真机桥的运行流程如图~\ref{fig:ch5_bridge_states} 所示。程序启动后先只读取
+\texttt{LowState} 和 UDP 目标，不发送任何命令。操作者此时能看到机器人实测角、人体目标和
+两者的差值，确认起始姿态和周围空间后再开始接管。
+
+Arm SDK 用混合权重 $w\in[0,1]$ 决定手臂命令中官方控制器和 Arm SDK 各占多少：$w=0$ 时手臂
+完全由官方控制器控制，$w=1$ 时完全由 Arm SDK 控制。接管时，真机桥先以实测姿态作为命令，
+再把 $w$ 在 $20\,\mathrm s$ 内按半余弦曲线由 0 增加到 1（图~\ref{fig:ch5_authority_weight}）。
+命令与当前姿态一致，权重变化本身不会使手臂运动；半余弦曲线两端斜率为零，接管和
+撤出都不会出现阶跃。
+
+接管完成时，手臂仍停在起始姿态，而人体目标通常与之不同。为避免手臂一开始就追赶较大的差值，
+真机桥在接管末段检查人体目标是否稳定。操作者保持静止时，手臂以不超过 $2^\circ/\mathrm s$
+的速度先移到人体目标，再进入跟随。跟随时，每个关节的目标还被限制在以接管姿态为中心的实验
+包络内，得到 $\boldsymbol q_b$。
+
+结束跟随有两种情况：试验正常结束，或任一检查失败。两种情况走同一个释放过程：命令固定为当前
+实测姿态，$w$ 按半余弦曲线降到 0（3～20 s），再发送若干零权重命令，手臂回到官方控制器。
+释放后保存全频率记录，供第~\ref{chap:experimental_results} 章计算误差和安全指标。
 
 \begin{figure}[htbp]
   \centering
@@ -221,7 +241,8 @@ $\boldsymbol q_b$，再经限速和跟踪滞后保护后下发。无论正常结
 \subsection{命令限速与跟踪滞后保护}
 \label{subsec:ch5_rate_lag_guard}
 
-为使命令平缓变化，真机桥以 $\Delta t=0.02\,\mathrm s$ 的周期限制每个关节的命令增量：
+人体动作可能很快，而真机试验需要手臂运动平缓、可预期。真机桥因此限制每个控制周期的命令
+增量，周期为 $\Delta t=0.02\,\mathrm s$：
 \begin{equation}
   q_{d,i}(k)=q_{d,i}(k-1)+
   \operatorname{clip}\left(
@@ -231,39 +252,42 @@ $\boldsymbol q_b$，再经限速和跟踪滞后保护后下发。无论正常结
   \right),
   \label{eq:ch5_bridge_rate_limit}
 \end{equation}
-其中 $q_{d,i}(k)$ 为第 $k$ 周期下发的命令，$\dot q_{i,\max}$ 为允许的最大命令速度。正式测试
-先使用 $5^\circ/\mathrm s$，通过后再使用 $8^\circ/\mathrm s$。
+其中 $q_{d,i}(k)$ 为第 $k$ 周期下发给关节 $i$ 的命令，$\dot q_{i,\max}$ 为允许的最大命令
+速度。正式测试先用 $5^\circ/\mathrm s$，通过后再用 $8^\circ/\mathrm s$。
 
-限速只约束命令，不能保证实际关节及时跟上。因此桥接器还监测跟踪误差
-$e_i=q_{d,i}-q_{\mathrm{act},i}$（与第~\ref{sec:ch6_g1} 节的定义一致）：误差达到软阈值
-$4^\circ$ 后，暂停使误差继续增大的命令，但允许命令向实际位置回退，让机器人追上目标；误差
-达到硬阈值 $5^\circ$ 时停止试验并释放。
+限速只约束命令，实际关节可能因负载或增益不足而落后。命令若继续前进，命令与实测角之差会
+越来越大，一旦关节追上，就会出现较快的运动。因此真机桥还监测跟踪误差
+$e_i=q_{d,i}-q_{\mathrm{act},i}$（与第~\ref{sec:ch6_g1} 节的定义一致）。误差达到 $4^\circ$
+时，命令暂停向误差增大的方向前进，但可以向实测位置回退，等待关节追上；误差达到 $5^\circ$
+时，试验停止并进入释放。
 
-\subsection{Arm SDK 位置命令与重力前馈}
+\subsection{位置命令与重力前馈}
 \label{subsec:ch5_arm_sdk_command}
 
-桥接器向受控关节发送位置 $q_{d,i}$、零速度和 PD 增益（$K_p=60$，$K_d=1.5$）。仅用位置 PD
-控制时，抵抗手臂重力的静态力矩需要先产生位置误差才能建立，表现为稳态偏差或抬臂滞后；加入
-重力补偿是减小这类误差的常用做法~\cite{lynch2017modern}。本文对肩 pitch 和肩 roll 加入
-低幅值正弦重力前馈：
+真机桥向受控关节发送位置 $q_{d,i}$、零速度和 PD 增益（$K_p=60$，$K_d=1.5$）。只用位置 PD
+控制时，抵抗手臂重力的力矩要靠位置误差产生，手臂会略低于目标，抬臂时也会滞后。加入重力补偿
+是减小这类误差的常用做法~\cite{lynch2017modern}。真机桥对肩 pitch 和肩 roll 加入低幅值的
+正弦前馈：
 \begin{equation}
   \tau_p^{\mathrm{ff}}=w\,\tau_{p,\max}\sin(q_p),\qquad
   \tau_r^{\mathrm{ff}}=w\,\tau_{r,\max}\sin(q_r-q_{r,0}),
   \label{eq:ch5_gravity_ff}
 \end{equation}
 其中 $\tau_p^{\mathrm{ff}}$ 和 $\tau_r^{\mathrm{ff}}$ 为两个关节的前馈力矩，
-$\tau_{p,\max}$ 和 $\tau_{r,\max}$ 为峰值，$q_{r,0}$ 为接管时测得的手臂下垂参考。乘以权重
-$w$ 使前馈随控制权一起渐入和释放。正弦项只近似单连杆重力矩随姿态的变化，忽略多连杆耦合和
-惯性力。正式试验中两个关节的峰值均为 $3\,\mathrm{N\,m}$，肘关节和腕关节没有前馈。
+$\tau_{p,\max}$ 和 $\tau_{r,\max}$ 为峰值，$q_{r,0}$ 为接管时测得的手臂下垂参考。手臂下垂时
+重力矩为零，抬到水平时最大，正弦项近似描述了这一变化，但忽略了多连杆耦合和惯性力。前馈乘以
+权重 $w$，随 Arm SDK 权重一起渐入和撤出。正式试验中两个关节的峰值均为 $3\,\mathrm{N\,m}$，肘关节
+和腕关节没有前馈。
 
-\subsection{在线监测与平滑释放}
+\subsection{运行中的监测}
 \label{sec:ch5_monitoring_release}
 
-执行阶段同时监测 UDP 目标流和 \texttt{LowState}，主要阈值见表~\ref{tab:ch5_safety_thresholds}，
-在第~\ref{sec:ch6_g1} 节的全部正式试验中保持不变。机身倾角和非目标关节速度用于发现跟随之外的
-异常运动；非目标关节包括双腿、腰部、右臂和本轮未启用的左臂关节。此外，非有限数值、超出
-URDF 限位的源目标和对齐阶段的人体移动也会终止流程。所有停止都经过上述平滑释放；若出现快速
-不可控运动或其他即时危险，现场人员直接使用实体急停。
+跟随过程中，真机桥同时检查输入、手臂和机身三方面。输入方面，UDP 目标或 \texttt{LowState}
+超时、数值非有限或源目标超出 URDF 限位，说明数据已不可信。手臂方面，除跟踪误差外还检查启用
+关节的实测速度。机身方面，机身倾角和非目标关节速度用于发现手臂运动对站立的影响；非目标关节
+包括双腿、腰部、右臂和本轮未启用的左臂关节。对齐阶段操作者移动也会终止流程。阈值见
+表~\ref{tab:ch5_safety_thresholds}，在第~\ref{sec:ch6_g1} 节的全部正式试验中保持不变。任何
+一项触发都进入前述平滑释放；若出现快速、不可控的运动，现场人员直接按下实体急停。
 
 \begin{table}[htbp]
   \centering

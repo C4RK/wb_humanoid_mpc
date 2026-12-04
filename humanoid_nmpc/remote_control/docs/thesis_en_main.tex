@@ -1,15 +1,20 @@
-% English thesis main file. Chapters are added here as they are translated.
-% Overleaf: Menu -> Settings -> Compiler -> pdfLaTeX or XeLaTeX
-\documentclass[12pt,openany]{book}
+% English thesis main file, in the format of the MiMed thesis template (SA.zip):
+% tumphthesis class (KOMA scrbook), MiMed title page, author-year citations.
+% Overleaf: Menu -> Settings -> Compiler -> pdfLaTeX
+\documentclass[color]{tumphthesis}
 
-\usepackage[a4paper,margin=2.5cm]{geometry}
-\usepackage{amsmath}
-\usepackage{amssymb}
-\usepackage{booktabs}
+\usepackage{setspace}
+\setstretch{1.3}
+
+\usepackage{parskip}
+\setlength{\parskip}{0.5em}
+
+\usepackage{microtype}
+\usepackage{caption}
+\captionsetup{font=small, labelfont=bf}
+\usepackage{subcaption}
 \usepackage{tabularx}
 \usepackage{enumitem}
-\usepackage{graphicx}
-\usepackage{subcaption}
 \usepackage{algorithm}
 \usepackage{algpseudocode}
 \makeatletter\@addtoreset{algorithm}{chapter}\makeatother
@@ -17,28 +22,63 @@
 \usepackage{tikz}
 \usetikzlibrary{arrows.meta,positioning,fit,backgrounds,calc,shapes.misc}
 \usepackage{url}
-\usepackage[hidelinks]{hyperref}
+
+% Float placement: let large figures share a page with text instead of
+% being moved to a page of their own.
+\renewcommand{\topfraction}{0.9}
+\renewcommand{\bottomfraction}{0.8}
+\renewcommand{\textfraction}{0.07}
+\renewcommand{\floatpagefraction}{0.8}
+\setcounter{topnumber}{3}
+\setcounter{bottomnumber}{2}
+\setcounter{totalnumber}{4}
+
+% Citations in the text appear as (Name, Year).
+\AtBeginDocument{\let\cite\citep}
+
+\usepackage[absolute,overlay]{textpos}
+\usepackage[export]{adjustbox}
+
+\setlength{\parindent}{0pt}
+\setcounter{secnumdepth}{3}
+\setcounter{tocdepth}{2}
+
+\newcommand{\thesisProf}{Prof. Dr.-Ing. Tim C. Lueth}
+\newcommand{\thesisType}{Masterarbeit}
+\newcommand{\thesisTitle}{Adaptive Human-to-Robot Arm Motion Retargeting Using Electromagnetic Tracking for Humanoid Robot Teleoperation}
+\newcommand{\thesisAuthor}{Kun Wang}
+\newcommand{\thesisAuthorRegistrationNumber}{03754449}
+\newcommand{\thesisSupervisors}{Zengwei Wang, M.Sc.\newline Dr.-Ing. Christoph Rehekampff}
+\newcommand{\thesisIssuingDateEN}{\textcolor{red}{[issuing date]}}
+\newcommand{\thesisDateEN}{\textcolor{red}{[submission date]}}
+
+\thesistitle{\thesisTitle}{\thesisTitle}
+\thesisauthor{\thesisAuthor}{\thesisAuthor}
 
 \begin{document}
+\input{thesis_titlepage}
 
 \frontmatter
 \tableofcontents
+\KOMAoptions{listof=totoc}
+\listoffigures
+\listoftables
+\input{thesis_abbreviations_en.tex}
 
-\mainmatter
-% \input{thesis_chapter1_en.tex}
-% \input{thesis_chapter2_en.tex}
-\setcounter{chapter}{2}% remove once chapters 1 and 2 are translated
+\mainmatter\setcounter{page}{1}
+\input{thesis_chapter1_en.tex}
+\input{thesis_chapter2_en.tex}
 \input{thesis_chapter3_en.tex}
-% \input{thesis_chapter4_en.tex}
-% \input{thesis_chapter5_en.tex}
-% \input{thesis_chapter6_en.tex}
+\input{thesis_chapter4_en.tex}
+\input{thesis_chapter5_en.tex}
+\input{thesis_chapter6_en.tex}
 % \input{thesis_chapter7_en.tex}
 
-% \appendix
-% \input{thesis_appendix_en.tex}
+\appendix
+\input{thesis_appendix_en.tex}
 
 \backmatter
-\bibliographystyle{unsrt}
+\addcontentsline{toc}{chapter}{\protect Bibliography}
 \bibliography{thesis_references}
 
 \end{document}

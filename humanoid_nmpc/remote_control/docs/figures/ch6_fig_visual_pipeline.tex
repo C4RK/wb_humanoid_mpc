@@ -1,35 +1,33 @@
-% Figure: two-phone visual reference pipeline and validation time split (TikZ, English labels).
+% Figure: two-phone visual reference pipeline and validation time split (TikZ).
 % Needs: tikz with arrows.meta, positioning, calc.
 \begin{tikzpicture}[
   font=\footnotesize,
   >={Stealth[length=1.8mm]},
   box/.style={draw=black!60, rounded corners=1.5pt, fill=#1, align=center,
-              text width=3.0cm, minimum height=1.6cm, inner sep=2pt,
+              text width=2.8cm, minimum height=1.0cm, inner sep=2pt,
               font=\footnotesize\linespread{1.0}\selectfont,
               execute at begin node={\hyphenpenalty=10000\exhyphenpenalty=10000}},
   box/.default=black!4,
   flow/.style={->, thick, black!70},
-  note/.style={font=\scriptsize, text=black!65, align=center},
 ]
   % ---------------- (a) processing chain
-  \node[box=blue!6] (cam) {\textbf{Phones A, B}\\60 fps, $1920{\times}1072$\\baseline 0.334 m};
-  \node[box=blue!6, right=0.45cm of cam] (det) {\textbf{ArUco detection}\\ID 10: upper arm\\ID 20: forearm};
-  \node[box=blue!6, right=0.45cm of det] (pnp) {\textbf{IPPE PnP}\\per camera\\58 mm markers};
-  \node[box=blue!6, right=0.45cm of pnp] (fuse) {\textbf{Stereo fusion}\\common 5 Hz\\marker track};
-  \node[box=orange!12, below=0.7cm of fuse] (sync) {\textbf{Time map}\\$t_A=1.00075\,t_{EM}$\\${}+35.90$ s};
-  \node[box=orange!12, below=0.7cm of pnp] (fit) {\textbf{Fit periods only}\\marker axes, $R_{\mathrm{cam}\to B}$\\elbow gain/offset};
-  \node[box=green!10, below=0.7cm of det] (eval) {\textbf{Validation periods}\\$e_u$, $e_f$, $e_e$\\983 samples};
-  \node[box, below=0.7cm of cam] (em) {\textbf{EM log}, 50 Hz\\$\hat{\boldsymbol u}$, $\hat{\boldsymbol f}$, $\theta_e$};
+  \node[box=blue!6] (cam) {\textbf{Two phones}};
+  \node[box=blue!6, right=0.45cm of cam] (det) {\textbf{ArUco detection}};
+  \node[box=blue!6, right=0.45cm of det] (pnp) {\textbf{PnP}\\per camera};
+  \node[box=blue!6, right=0.45cm of pnp] (fuse) {\textbf{Stereo fusion}};
+  \node[box=orange!12, below=0.6cm of fuse] (sync) {\textbf{Time alignment}};
+  \node[box=orange!12, below=0.6cm of pnp] (fit) {\textbf{Fit periods}\\frame alignment};
+  \node[box=green!10, below=0.6cm of det] (eval) {\textbf{Validation periods}\\errors};
+  \node[box, below=0.6cm of cam] (em) {\textbf{EM log}};
 
   \foreach \a/\b in {cam/det, det/pnp, pnp/fuse, fuse/sync, sync/fit, fit/eval}
     \draw[flow] (\a) -- (\b);
   \draw[flow] (em) -- (eval);
-  \node[note, anchor=south] at ($(cam.north)+(0,0.05)$) {intrinsics + stereo\\extrinsics (ChArUco)};
   \node[font=\small, anchor=north west] at ($(em.west |- fit.south)+(-0.05,-0.08)$) {(a) Processing chain};
 
   % ---------------- (b) time split
   \begin{scope}[shift={($(em.west |- fit.south)+(0,-1.35)$)}]
-    \def\sc{0.045}      % cm per second
+    \def\sc{0.040}      % cm per second
     \foreach \k in {0,...,30} {
       \pgfmathtruncatemacro{\m}{mod(\k,3)}
       \pgfmathsetmacro{\xe}{min((\k+1)*10,306)*\sc}
@@ -44,11 +42,11 @@
     \foreach \s in {0,60,...,300} {
       \draw[black!60] ({\s*\sc},0) -- ({\s*\sc},-0.08) node[below, font=\scriptsize] {\s};
     }
-    \node[font=\scriptsize, anchor=west] at ({306*\sc+0.1},0.19) {EM time (s)};
+    \node[font=\scriptsize, anchor=west] at ({306*\sc+0.1},0.19) {time (s)};
     \fill[orange!45] (0,-0.75) rectangle (0.3,-0.55);
-    \node[font=\scriptsize, anchor=west] at (0.35,-0.65) {fit period (every third 10 s block; 463 samples)};
-    \fill[green!30] (6.9,-0.75) rectangle (7.2,-0.55);
-    \node[font=\scriptsize, anchor=west] at (7.25,-0.65) {validation period (983 samples)};
-    \node[font=\small, anchor=north west] at (-0.05,-0.9) {(b) Temporal split};
+    \node[font=\scriptsize, anchor=west] at (0.35,-0.65) {fit (463 samples)};
+    \fill[green!30] (3.4,-0.75) rectangle (3.7,-0.55);
+    \node[font=\scriptsize, anchor=west] at (3.75,-0.65) {validation (983 samples)};
+    \node[font=\small, anchor=north west] at (-0.05,-0.9) {(b) Time split};
   \end{scope}
 \end{tikzpicture}

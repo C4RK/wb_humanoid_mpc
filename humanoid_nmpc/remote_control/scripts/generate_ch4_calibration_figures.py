@@ -37,7 +37,8 @@ OUT_DIR = PKG_ROOT / "docs" / "figures"
 
 POSE_ORDER = ["down", "forward_30", "forward_60", "forward", "sideways",
               "straight_down", "straight_forward"]
-POSE_TEX = ["DOWN", "FWD30", "FWD60", "FWD", "SIDE", "S_DOWN", "S_FWD"]
+POSE_TEX = ["Down", "Forward_30", "Forward_60", "Forward", "Sideways",
+            "Straight_down", "Straight_forward"]
 POSE_COLORS = ["#4c72b0", "#64b5cd", "#55a868", "#8172b2", "#c44e52",
                "#dd8452", "#937860"]
 

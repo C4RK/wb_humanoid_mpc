@@ -1,9 +1,9 @@
-% Figure: state flow of the G1 Arm SDK safety bridge (TikZ, English).
+% Figure: operating flow of the G1 Arm SDK safety bridge (TikZ).
 \begin{tikzpicture}[
   font=\footnotesize,
   >={Stealth[length=1.8mm]},
   st/.style={draw=black!60, rounded corners=5pt, fill=#1, align=center,
-             text width=2.85cm, minimum height=1.3cm, inner sep=2pt,
+             text width=2.4cm, minimum height=1.0cm, inner sep=2pt,
              font=\footnotesize\linespread{1.0}\selectfont,
              execute at begin node={\hyphenpenalty=10000}},
   st/.default=blue!6,
@@ -12,15 +12,15 @@
   lab/.style={font=\scriptsize, fill=white, inner sep=1pt, align=center},
 ]
   % top row: start-up, left to right
-  \node[st=black!4] (dry) {\textbf{\mbox{Read-only} check}\\read state and target,\\send no command};
-  \node[st, right=0.75cm of dry] (conf) {\textbf{Operator confirm}\\check start pose\\and workspace};
-  \node[st, right=0.75cm of conf] (ramp) {\textbf{Take-over}\\$w:0\to1$ in 20 s,\\hold measured pose};
-  \node[st, right=0.75cm of ramp] (stab) {\textbf{Stability check}\\operator holds still\\for 2 s};
+  \node[st=black!4] (dry) {\textbf{\mbox{Read-only} check}};
+  \node[st, right=0.7cm of dry] (conf) {\textbf{Operator confirm}};
+  \node[st, right=0.7cm of conf] (ramp) {\textbf{Take-over}\\$w$: $0\to1$};
+  \node[st, right=0.7cm of ramp] (stab) {\textbf{Stability check}};
   % bottom row: run and shutdown, right to left
-  \node[st, below=1.1cm of stab] (align) {\textbf{Slow alignment}\\$\le2^\circ$/s until\\$|e|\le2^\circ$ for 1 s};
-  \node[st=green!10, below=1.1cm of ramp] (track) {\textbf{Tracking}\\envelope, rate limit,\\lag guard};
-  \node[st=orange!14, below=1.1cm of conf] (rel) {\textbf{Smooth release}\\freeze measured pose,\\$w\to0$ in 3 to 20 s};
-  \node[st=black!10, below=1.1cm of dry] (off) {\textbf{Official control}\\zero-weight commands,\\save CSV};
+  \node[st, below=1.0cm of stab] (align) {\textbf{Slow alignment}};
+  \node[st=green!10, below=1.0cm of ramp] (track) {\textbf{Tracking}};
+  \node[st=orange!14, below=1.0cm of conf] (rel) {\textbf{Release}\\$w$: $1\to0$};
+  \node[st=black!10, below=1.0cm of dry] (off) {\textbf{Official control}};
 
   \draw[flow] (dry) -- (conf);
   \draw[flow] (conf) -- (ramp);
@@ -36,7 +36,6 @@
     \node[draw=red!55!black, dashed, rounded corners=6pt, fill=red!3, inner sep=5pt,
           fit=(ramp)(stab)(align)(track)] (active) {};
   \end{scope}
-  \draw[bad] ([xshift=6mm]active.south west) -- ++(0,-0.45) -| ([xshift=4mm]rel.south)
-       node[pos=0.25, below, font=\scriptsize, text=red!60!black, align=center]
-       {any failed check: stale target or state, tilt, joint speed,\\tracking error, operator moved during alignment};
+  \draw[bad] ([xshift=6mm]active.south west) -- ++(0,-0.4) -| ([xshift=4mm]rel.south)
+       node[pos=0.25, below, font=\scriptsize, text=red!60!black] {any failed check};
 \end{tikzpicture}

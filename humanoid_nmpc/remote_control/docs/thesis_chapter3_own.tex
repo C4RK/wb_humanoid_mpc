@@ -1,0 +1,361 @@
+% Chapter 3 (English). Translated from thesis_chapter3_draft_zh.tex.
+
+\chapter{System Design}
+\label{chap:system_design_modeling}
+
+\section{Objective, Scope and Architecture}
+\label{sec:ch3_objectives}
+
+\subsection{Objective}
+\label{subsec:ch3_research_goal}
+
+This thesis addresses real-time retargeting of human left-arm motion to the left arm of a
+standing Unitree G1 humanoid robot. The operator wears an EM transmitter
+fixed to the torso and two receivers, one on the left upper arm and one on the left forearm.
+From the poses of the two receivers, the system estimates the five DOF (degrees of freedom) of
+the human left arm and converts the estimate into joint targets that the G1 left arm can
+execute safely.
+
+Let $\{T\}$, $\{U\}$ and $\{F\}$ denote the frames of the EM transmitter, the upper-arm
+receiver and the forearm receiver. At sample $k$, the sensor input is
+\begin{equation}
+  \boldsymbol y_k=
+  \left\{{}^{T}\boldsymbol p_{U,k},{}^{T}\boldsymbol R_{U,k},
+  {}^{T}\boldsymbol p_{F,k},{}^{T}\boldsymbol R_{F,k}\right\},
+  \label{eq:ch3_sensor_input}
+\end{equation}
+where ${}^{T}\boldsymbol p_{U,k},{}^{T}\boldsymbol p_{F,k}\in\mathbb R^3$ are the positions of
+the upper-arm and forearm receiver origins in the transmitter frame, and
+${}^{T}\boldsymbol R_{U,k},{}^{T}\boldsymbol R_{F,k}\in\mathrm{SO}(3)$ are the rotation
+matrices that map vectors from each receiver frame into the transmitter frame. The left
+superscript names the frame in which a quantity is expressed, the letter in the right
+subscript names the object being described, and $k$ is the sample index.
+
+The estimated human state is
+\begin{equation}
+  \hat{\boldsymbol q}_{h,k}=
+  \begin{bmatrix}q_p&q_r&q_y&q_e&q_w\end{bmatrix}^{\mathrm T},
+  \label{eq:ch3_human_output}
+\end{equation}
+where the subscript $h$ stands for human and the hat marks an estimate. The five components
+are shoulder pitch, shoulder roll, shoulder yaw, elbow extension and forearm rotation. Elbow
+extension is zero when the elbow is bent at about $90^\circ$ and positive towards a straight
+arm. For brevity, the hat and the sample index $k$ are dropped
+from the components. After joint mapping, joint limits and collision protection, the estimate
+becomes the final command $\boldsymbol q_{c,k}$, where the subscript $c$ marks the safe
+command sent to the execution side.
+
+\begin{figure}[htbp]
+  \centering
+  \begin{subfigure}[b]{0.17\linewidth}
+    \centering
+    \includegraphics[width=\linewidth,height=3.9cm,keepaspectratio]{figures/ch3_g1_joint_pitch.png}
+    \caption{Shoulder pitch}
+  \end{subfigure}\hfill
+  \begin{subfigure}[b]{0.18\linewidth}
+    \centering
+    \includegraphics[width=\linewidth,height=3.9cm,keepaspectratio]{figures/ch3_g1_joint_roll.png}
+    \caption{Shoulder roll}
+  \end{subfigure}\hfill
+  \begin{subfigure}[b]{0.2\linewidth}
+    \centering
+    \includegraphics[width=\linewidth,height=3.9cm,keepaspectratio]{figures/ch3_g1_joint_yaw.png}
+    \caption{Shoulder yaw}
+  \end{subfigure}\hfill
+  \begin{subfigure}[b]{0.16\linewidth}
+    \centering
+    \includegraphics[width=\linewidth,height=3.9cm,keepaspectratio]{figures/ch3_g1_joint_elbow.png}
+    \caption{Elbow}
+  \end{subfigure}\hfill
+  \begin{subfigure}[b]{0.24\linewidth}
+    \centering
+    \includegraphics[width=\linewidth,height=3.9cm,keepaspectratio]{figures/ch3_g1_joint_wrist.png}
+    \caption{Forearm rotation}
+  \end{subfigure}
+  \caption{Motion directions of the five G1 left-arm joints}
+  \label{fig:ch3_g1_joints}
+\end{figure}
+
+In Fig.~\ref{fig:ch3_g1_joints}, the grey arm shows the zero pose, with the upper arm hanging
+down and the elbow bent by about $90^\circ$; the orange arms show the joint rotated to either
+side.
+
+\subsection{Scope}
+\label{subsec:ch3_scope}
+
+The G1 used here has 23 DOF, distributed over the two legs, the waist and the two arms, with
+no separate finger joints. The system generates targets only for the five left-arm joints. It
+does not control the other 18 joints, does not reconstruct a full human skeleton and does not
+deal with walking. The robot hand is fixed. Palm orientation is approximated only by forearm
+and wrist rotation, and finger grasping or hand shape is not controlled. Human and robot arms
+have different lengths, so the goal is for the robot to reproduce the main human joint
+motions, not to bring the robot hand to the same point in space as the human hand.
+
+In the real-robot experiments, mode 500 of the official G1 FSM (Finite State Machine) keeps
+the robot standing and balanced. This is the standard official locomotion mode and matches
+the single-waist-joint configuration used here. The left-arm joint references are modified
+within limits through the Unitree Arm SDK~\cite{unitreeSdk2Python}. Human joints and robot joint axes are not anatomically
+equivalent, and the robot has its own zero positions, axis directions, joint ranges, inertia
+and collision geometry. The human estimate therefore passes through sign and zero mapping,
+continuity handling, joint limits and collision protection before it reaches the robot.
+
+\subsection{Architecture}
+\label{subsec:ch3_functional_layers}
+
+The system has five functional layers, listed in the order of data flow. The measurement
+layer reads the two receivers and forms synchronised pose pairs. The calibration and
+estimation layer uses the parameters of the current installation to recover the segment
+directions and the five-DOF human state. The retargeting and safety layer maps human joints to
+robot joints and applies joint limits, rate limits and collision protection. The execution
+layer sends the safe target to the MuJoCo~\cite{todorov2012mujoco} simulation or to the real
+G1. The evaluation layer analyses the human estimation error, the corrections made by the
+safety layer and the robot tracking error separately.
+Figure~\ref{fig:ch3_system_architecture} shows the overall data flow.
+
+\begin{figure}[htbp]
+  \centering
+  \input{figures/ch3_fig_architecture.tex}
+  \caption{System architecture and data flow}
+  \label{fig:ch3_system_architecture}
+\end{figure}
+
+The whole process can be written as
+\begin{equation}
+  \boldsymbol y_k\xrightarrow{\mathcal E}\hat{\boldsymbol q}_{h,k}
+  \xrightarrow{\mathcal R}\boldsymbol q_{\mathrm{ref},k}
+  \xrightarrow{\mathcal S}\boldsymbol q_{c,k}
+  \xrightarrow{\mathrm{G1}}\boldsymbol q_{\mathrm{act},k},
+  \label{eq:ch3_information_pipeline}
+\end{equation}
+where $\mathcal E$ is the estimation from receiver measurements to the human state,
+$\mathcal R$ is the retargeting from human joints to robot joints, and $\mathcal S$ is the
+safety mapping made of joint limits, rate limits and collision protection.
+$\boldsymbol q_{\mathrm{ref},k}$ is the robot reference before protection,
+$\boldsymbol q_{c,k}$ is the safe command after protection, and
+$\boldsymbol q_{\mathrm{act},k}$ is the joint angle measured by the robot encoders. The
+evaluation therefore has three parts: the human estimation error of $\mathcal E$, measured
+against an independent reference; the correction made by the safety layer, obtained by
+comparing $\boldsymbol q_{\mathrm{ref},k}$ with $\boldsymbol q_{c,k}$; and the real-robot
+tracking performance, obtained by comparing $\boldsymbol q_{c,k}$ with
+$\boldsymbol q_{\mathrm{act},k}$.
+
+\section{Hardware}
+\label{sec:ch3_hardware}
+
+\subsection{EM Tracking System}
+\label{subsec:ch3_em_system}
+
+EM tracking measures position and orientation with a low-frequency alternating magnetic
+field. A typical transmitter contains orthogonal excitation coils, driver circuits and a
+timing unit, and the coils produce spatially varying fields in a known sequence. A receiver
+estimates its six-DOF pose relative to the transmitter from the signals induced in its
+multi-axis coils. The method needs no line of sight, but conductive or ferromagnetic objects
+distort the field~\cite{franz2014electromagnetic,sorriento2020optical,maclachlan2025calibration}.
+For this reason, all mounts in this work are made of non-metallic material.
+
+The EM system consists of one transmitter and two wireless receivers. The transmitter is fixed
+to the operator's chest and provides a common reference frame that moves with the torso. The
+upper-arm receiver sits above the left elbow and the forearm receiver sits above the left
+wrist. The receivers run on internal batteries. Each receiver reports its 3D position, its orientation
+and a hardware timestamp relative to the transmitter, and sends them over the wireless network.
+
+\begin{figure}[htbp]
+  \centering
+  \begin{subfigure}[b]{0.48\linewidth}
+    \centering
+    \includegraphics[width=\linewidth]{figures/ch3_Receiver_completed_annotated.png}
+    \caption{Receiver, closed}
+  \end{subfigure}\hfill
+  \begin{subfigure}[b]{0.48\linewidth}
+    \centering
+    \includegraphics[width=\linewidth]{figures/ch3_Receiver_dissambled_annotated.png}
+    \caption{Receiver, opened}
+  \end{subfigure}\\[0.6em]
+  \begin{subfigure}[b]{0.48\linewidth}
+    \centering
+    \includegraphics[width=\linewidth]{figures/ch3_Transmitter_completed_annotated.png}
+    \caption{Transmitter, closed}
+  \end{subfigure}\hfill
+  \begin{subfigure}[b]{0.48\linewidth}
+    \centering
+    \includegraphics[width=\linewidth]{figures/ch3_Transmitter_dissambled_annotated.png}
+    \caption{Transmitter, opened}
+  \end{subfigure}
+  \caption{WEMT receiver and transmitter}
+  \label{fig:ch3_wemt_devices}
+\end{figure}
+
+Fig.~\ref{fig:ch3_wemt_devices} shows the receiver and the transmitter. The receiver measures
+$70\times23\times13\,\mathrm{mm}$; the switch is on the $70\times23\,\mathrm{mm}$ face, the
+charging port is at one end, and the $70\,\mathrm{mm}$ side is worn along the arm. The
+transmitter is $76\,\mathrm{mm}$ long and $39\,\mathrm{mm}$ wide. It consists of a low section,
+$22\,\mathrm{mm}$ high and $45\,\mathrm{mm}$ long, and a high section, $32\,\mathrm{mm}$ high and
+$31\,\mathrm{mm}$ long. The three orthogonal coils sit in the raised high section, and the
+switch is on the outer long side. These dimensions were used to
+design the fixtures.
+
+The computer connects to each receiver over TCP (Transmission Control Protocol) and reads
+the data stream with the Python library of the WEMT (Wireless Electromagnetic Tracking) API
+(Application Programming Interface)~\cite{sun115amWemtApi}. The open-source repository is
+named WMET-API; this thesis uses the name WEMT throughout. Each frame contains a hardware
+timestamp, a 3D position in metres and a unit quaternion in the order $(w,x,y,z)$, and the API
+converts the position to millimetres. To avoid confusion with the human joint variables $q_w$
+and $q_y$, the quaternion components are written $q_0,q_1,q_2,q_3$, with $q_0$ as the scalar
+part. The pose is computed inside the EM device; the API only manages the connection, reads
+the packets and builds pose objects.
+Appendix~\ref{app:wemt_packet} gives the byte layout of a frame.
+
+Two receivers are used so that both upper-arm and forearm information is available. The
+upper-arm direction gives the main shoulder direction. The geometry of the forearm relative
+to the upper arm gives the elbow angle and the shoulder axial rotation. The remaining axial
+rotation of the forearm receiver gives the forearm rotation.
+Figure~\ref{fig:ch3_hardware} shows the hardware and how it is worn. The receivers and the
+transmitter are attached with PLA (Polylactic Acid) 3D-printed mounts and straps. The mounts
+keep metal away from the field and make the sensor placement roughly repeatable from one
+session to the next. Table~\ref{tab:ch3_hardware_specs} lists the main hardware parameters.
+
+\begin{figure}[htbp]
+  \centering
+  \input{figures/ch3_fig_hardware.tex}
+  \caption{System hardware and how it is worn}
+  \label{fig:ch3_hardware}
+\end{figure}
+
+\begin{table}[htbp]
+  \centering
+  \caption{Main hardware and software parameters}
+  \label{tab:ch3_hardware_specs}
+  \begin{tabularx}{\linewidth}{@{}lX@{}}
+    \toprule
+    Item & Value \\
+    \midrule
+    Receivers & 2; above the left elbow (upper arm) and above the left wrist (forearm) \\
+    Transmitter placement & Operator's chest \\
+    Output & 3D position, unit quaternion and hardware timestamp relative to the transmitter \\
+    Measured output rate & About $50\,\mathrm{Hz}$ \\
+    Nominal position accuracy & $1\,\mathrm{cm}$ \\
+    Recommended range & Transmitter--receiver distance up to $1\,\mathrm{m}$ \\
+    Receiver size and mass & $70\times23\times13\,\mathrm{mm}$, $23\,\mathrm{g}$ \\
+    Transmitter size & $76\times39\,\mathrm{mm}$; low section $22\,\mathrm{mm}$ high, high section $32\,\mathrm{mm}$ high \\
+    Strap width & $25\,\mathrm{mm}$ \\
+    Communication & Wi-Fi hotspot, TCP \\
+    \midrule
+    Robot & Unitree G1, 23-DOF configuration \\
+    Controlled joints & Left shoulder pitch/roll/yaw, left elbow, left wrist roll \\
+    Left-arm joint ranges & Shoulder pitch $-177^\circ$ to $153^\circ$; shoulder roll
+                            $-91^\circ$ to $129^\circ$; shoulder yaw $-150^\circ$ to
+                            $150^\circ$; elbow $-60^\circ$ to $120^\circ$; wrist roll
+                            $-113^\circ$ to $113^\circ$ (G1 URDF) \\
+    \midrule
+    Computer CPU/memory & Intel Core i5-13500H (12 cores, 16 threads) / 32 GB \\
+    OS and ROS~2 distribution & Host: Ubuntu 22.04; container: Ubuntu 24.04, ROS~2 Jazzy \\
+    Runtime & ROS~2 nodes in a Docker container; Unitree SDK safety bridge on the host \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\subsection{Unitree G1 Platform}
+\label{subsec:ch3_g1_platform}
+
+The 23-DOF G1 model is used. The controlled left-arm joints are left shoulder
+pitch, left shoulder roll, left shoulder yaw, left elbow and left wrist roll. The estimated
+human state uses the same order and the same motion meaning as these five joints, but human
+joints and robot axes do not match exactly. To avoid jumps caused by different zero
+positions, signs and ranges, every real-robot command also passes checks on joint continuity,
+joint range, velocity and torso clearance before execution.
+
+\subsection{Computing and Communication}
+\label{subsec:ch3_computing_communication}
+
+The computation is split between the computer and the G1. The computer reads the EM data and
+handles mounting calibration, human state estimation, retargeting, safety correction and
+logging. The G1 reads the safe joint references and runs the official standing and
+balance control. Reading the EM data, calibration and retargeting are implemented in ROS~2. ROS~2 uses the publish/subscribe mechanism of DDS (Data Distribution
+Service), so the modules run as separate processes and their messages carry
+timestamps~\cite{macenski2022ros2,omg2015dds}.
+
+The computer runs the software in two environments. The ROS~2 nodes for reading the EM data,
+calibration and retargeting run inside a Docker container. The Unitree SDK and the safety
+bridge run directly on the host operating system of the computer, and only the bridge sends
+commands to the robot. Because ROS~2 inside the container and the Unitree SDK on the host use
+separate DDS domains, the five joint targets are sent from the container to the bridge over
+UDP (User Datagram Protocol) on the local loopback address of the computer; the bridge then
+passes them to the robot through the Unitree Arm SDK. The robot is connected to the computer
+by a network cable, and the two EM receivers connect through a Wi-Fi hotspot. With this
+layout, only the bridge can command the robot, so it can still stop or release the arm if a
+node in the container fails. Figure~\ref{fig:ch3_deployment} shows the deployment and
+communication topology.
+
+\begin{figure}[htbp]
+  \centering
+  \adjustbox{max width=\linewidth}{\input{figures/ch3_fig_deployment.tex}}
+  \caption{Deployment and communication topology}
+  \label{fig:ch3_deployment}
+\end{figure}
+
+\section{Software Nodes and Data Flow}
+\label{sec:ch3_software_dataflow}
+
+\subsection{Main Nodes}
+\label{subsec:ch3_main_nodes}
+
+Table~\ref{tab:ch3_main_nodes} lists the main software nodes and their roles.
+
+\begin{table}[htbp]
+  \centering
+  \caption{Main software nodes and their roles}
+  \label{tab:ch3_main_nodes}
+  \small
+  \begin{tabularx}{\linewidth}{@{}l>{\raggedright\arraybackslash}p{2.9cm}>{\raggedright\arraybackslash}X@{}}
+    \toprule
+    Node or process & Environment or type & Role \\
+    \midrule
+    \texttt{dual\_em\_tracker\_node} & ROS~2 node & Publishes the two synchronised poses \\
+    \texttt{dual\_calibration\_node} & ROS~2 node & Mounting calibration and quality checks \\
+    \texttt{dual\_retargeting\_node} & ROS~2 node & Five-DOF estimation and safe target generation \\
+    MuJoCo simulation & ROS~2 node & Simulation only: executes the left-arm target on the G1 model \\
+    \texttt{arm\_target\_udp\_sender} & ROS~2 node & Forwards real-robot joint targets over local UDP \\
+    \texttt{g1\_arm\_sdk\_bridge.py} & Host Python / Unitree SDK
+      & State reading, take-over, alignment, tracking monitoring and release \\
+    Unitree DDS & Unitree SDK / G1 & Carries Arm SDK commands and robot state \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+Reading the EM data, calibration and retargeting run as separate processes because they run
+for different lengths of time. The tracker node only produces reliable synchronised measurements.
+The calibration node runs each time the receivers are put on. The retargeting node runs
+continuously once calibration is complete. Before the real robot is taken over, the MuJoCo
+simulation is used to check motion directions, the initial pose, joint ranges and the torso
+collision protection.
+
+\subsection{Simulation and Real-Robot Data Paths}
+\label{subsec:ch3_real_robot_path}
+
+\begin{figure}[htbp]
+  \centering
+  \input{figures/ch3_fig_exec_paths.tex}
+  \caption{Execution paths for simulation and the real robot}
+  \label{fig:ch3_real_robot_path}
+\end{figure}
+
+In simulation mode, the system publishes only \texttt{/arm\_joint\_target\_sim}, and the
+real-robot UDP sender does not subscribe to this topic. In real-robot mode, the system
+publishes \texttt{/arm\_joint\_target} and stops MuJoCo and the simulation retargeting
+process. Because the two topics are kept separate, simulation test targets cannot reach the
+physical robot (Figure~\ref{fig:ch3_real_robot_path}).
+
+The safety bridge on the host, \texttt{g1\_arm\_sdk\_bridge.py}, is the only process that sends
+commands to the robot. It reads LowState, the read-only state stream of the robot, which
+contains the joint angles from the encoders, the joint velocities, the IMU data and the
+operating mode. By default the bridge sends no joint commands. It takes over the arm
+gradually, and only when fresh targets arrive, the robot state is normal and the operator has
+confirmed the start. When the targets time out or a safety check fails, it releases the arm
+smoothly.
+
+Since the nodes run independently of each other, each one checks that its input is up to
+date. The tracker node publishes a pair only when both receivers have sent a new frame; the
+retargeting node uses only pairs with matching timestamps; the UDP sender forwards only new
+targets; and the bridge stops tracking and releases the arm when the latest target is too
+old. Filtering, rate limits and timeouts use the measured time between two consecutive
+outputs instead of assuming a fixed $50\,\mathrm{Hz}$ rate.

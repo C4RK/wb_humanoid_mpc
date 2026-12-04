@@ -14,7 +14,7 @@ Pipeline:
     ↓  Step 4: elbow_joint angle from law of cosines
     ↓  Step 5: shoulder_yaw from forearm orientation relative to upper arm
     ↓  Step 6: clamp to joint limits
-    ↓  pack into full 22-joint MPC state vector
+    ↓  pack into full 23-joint MPC state vector
   /arm_joint_target  (JointState, 50 Hz)
     ↓  C++ subscriber in CentroidalMpcRobotSim.cpp
     ↓  setTargetJointState()
@@ -46,7 +46,7 @@ from remote_control.retargeting_kinematics import (
 
 
 # ---------------------------------------------------------------------------
-# MPC joint state layout  (22 joints total, only right_wrist_roll is FIXED)
+# MPC joint state layout  (23 joints total, no fixed joint)
 #
 #  Index  Joint name
 #  -----  -----------------------------------------------
@@ -62,12 +62,14 @@ from remote_control.retargeting_kinematics import (
 #   19    right_shoulder_roll_joint
 #   20    right_shoulder_yaw_joint
 #   21    right_elbow_joint
+#   22    right_wrist_roll_joint
 #
-#  Note: right_wrist_roll (ref.info idx 22) is still fixedJointName → excluded.
-#  left_wrist_roll is now tracked → at index 17, right arm shifted to 18-21.
+#  left_wrist_roll is tracked at index 17, the right arm is at 18-22.
+#  right_wrist_roll_joint was removed from fixedJointNames on 2026-12-04
+#  (g1_centroidal_mpc task.info), which added index 22.
 # ---------------------------------------------------------------------------
 
-LEFT_ARM_INDICES = [13, 14, 15, 16, 17]  # positions in the 22-element MPC joint vector
+LEFT_ARM_INDICES = [13, 14, 15, 16, 17]  # positions in the 23-element MPC joint vector
 
 LEFT_ARM_JOINT_NAMES = [
     'left_shoulder_pitch_joint',
@@ -77,7 +79,7 @@ LEFT_ARM_JOINT_NAMES = [
     'left_wrist_roll_joint',
 ]
 
-# Default MPC joint state (22 joints).
+# Default MPC joint state (23 joints).
 # Values from reference.info defaultJointState — legs in nominal stance, arms at rest.
 DEFAULT_JOINT_STATE = [
     # left leg  (indices 0-5)
@@ -88,9 +90,9 @@ DEFAULT_JOINT_STATE = [
     0.0,
     # left arm  (indices 13-17) — overwritten every frame by EM tracker
     0.0, 0.0, 0.0, 0.0, 0.0,
-    # right arm (indices 18-21) — stays at default
-    0.0, 0.0, 0.0, 0.0,
-]  # 22 elements total
+    # right arm (indices 18-22) — default unless the right arm is tracked
+    0.0, 0.0, 0.0, 0.0, 0.0,
+]  # 23 elements total
 
 # Joint limits [min_rad, max_rad] for the left arm.
 # Source: g1_23dof.urdf — use URDF values, not estimates.
@@ -313,14 +315,14 @@ class RetargetingNode(Node):
         self._last_shoulder_yaw = 0.0
         self._last_wrist_roll = 0.0
 
-        # Working copy of the full 22-joint state.
+        # Working copy of the full 23-joint state.
         # Arm joints (indices 13-17) are overwritten each callback; rest stays at default.
         self._joint_state = list(DEFAULT_JOINT_STATE)
 
         # Subscriber: EM tracker pose at 50 Hz
         self.create_subscription(PoseStamped, '/em/pose', self._on_pose_received, 10)
 
-        # Publisher: full 22-joint state sent to MPC
+        # Publisher: full 23-joint state sent to MPC
         self._pub = self.create_publisher(JointState, '/arm_joint_target', 10)
 
         self.get_logger().info('Retargeting node ready. Listening on /em/pose ...')
@@ -366,7 +368,7 @@ class RetargetingNode(Node):
         # Publish  — C++ subscriber picks this up and calls setTargetJointState()
         out = JointState()
         out.header.stamp = msg.header.stamp  # keep original timestamp
-        out.position = list(self._joint_state)  # 22 floats
+        out.position = list(self._joint_state)  # 23 floats
         self._pub.publish(out)
 
     # ------------------------------------------------------------------

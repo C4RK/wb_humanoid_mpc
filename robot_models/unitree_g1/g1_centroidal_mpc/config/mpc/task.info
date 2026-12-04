@@ -29,10 +29,10 @@ model_settings
   recompileLibrariesCppAd       false   ; set back to false after first run with new wrist DOF
   modelFolderCppAd              build/centroidal_mpc_cppad_autocode_gen
 
-  ; Exclude these joints from MPC model
+  ; Exclude these joints from MPC model. Empty: all 23 joints are in the model
+  ; (right_wrist_roll_joint freed on 2026-12-04 for dual-arm teleoperation).
   fixedJointNames
   {
-    [0] "right_wrist_roll_joint"
   }
 
   ; Pinocchio Frame names for the contact frames
@@ -155,6 +155,7 @@ initialState
   (31,0)  0.0       ; right_shoulder_roll_joint
   (32,0)  0.0       ; right_shoulder_yaw_joint
   (33,0)  0.0       ; right_elbow_joint
+  (34,0)  0.0       ; right_wrist_roll_joint
 }
 
 ; standard state weight matrix
@@ -202,6 +203,7 @@ Q
   (31,31) 20.0     ;    right_shoulder_roll_joint
   (32,32) 2.0      ;    right_shoulder_yaw_joint
   (33,33) 2.0      ;    right_elbow_joint
+  (34,34) 2.0      ;    right_wrist_roll_joint
 
 }
 
@@ -247,6 +249,7 @@ R
   (31,31) 100.0      ;    right_shoulder_roll_joint
   (32,32) 100.0      ;    right_shoulder_yaw_joint
   (33,33) 200.0      ;    right_elbow_joint
+  (34,34) 100.0      ;    right_wrist_roll_joint
 }
 
 terminalCostScaling       3.0
@@ -294,6 +297,7 @@ Q_final
   (31,31) 20.0     ;    right_shoulder_roll_joint
   (32,32) 2.0      ;    right_shoulder_yaw_joint
   (33,33) 2.0      ;    right_elbow_joint
+  (34,34) 2.0      ;    right_wrist_roll_joint
 }
 
 icp_cost_weights

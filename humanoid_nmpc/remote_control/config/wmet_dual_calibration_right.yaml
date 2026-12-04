@@ -1,0 +1,206 @@
+calibration:
+  version: 14
+  mode: dual_receiver_hybrid
+  dry_run_only: false
+  forearm_reference_publish_limit_deg: 20.0
+  calibrated_at: '2026-12-04T16:00:13.292512+00:00'
+  reference_pose_labels:
+  - down
+  - forward_30
+  - forward_60
+  - forward
+  - sideways
+  - straight_down
+  - straight_forward
+  rotation_convention: as_reported
+  rotation_convention_method: twist_axis_direction_residual_then_relative_motion
+  forearm_axis_method: isolated_pronation_supination
+  forearm_axis_local:
+  - 0.02638239
+  - -0.99769261
+  - -0.06255736
+  forearm_direction_axis_method: multi_pose_reference_fit
+  forearm_direction_axis_local:
+  - 0.21606216
+  - -0.97398381
+  - 0.06835702
+  upper_position_rotation_tx_to_body:
+  - - 0.35581409
+    - -0.12931747
+    - -0.92556649
+  - - 0.86800115
+    - -0.32132798
+    - 0.37857936
+  - - -0.34636734
+    - -0.93809665
+    - -0.00208531
+  upper_shoulder_center_tx_m:
+  - 0.2013779
+  - -0.22321853
+  - 0.17568641
+  upper_receiver_radius_m: 0.18636211
+  upper_position_model: affine_ellipsoid
+  upper_position_center_tx_m:
+  - 0.17480343
+  - -0.24780315
+  - 0.14881268
+  upper_position_body_to_tx_matrix_m:
+  - - 0.09257549
+    - -0.01742579
+    - -0.14816406
+  - - 0.1791803
+    - -0.02448234
+    - 0.06706521
+  - - -0.08837432
+    - -0.2087607
+    - -0.03298501
+  upper_position_equivalent_radius_m: 0.19340067
+  forearm_rotation_tx_to_body:
+  - - 0.11443489
+    - -0.05488104
+    - -0.99191367
+  - - -0.99155521
+    - 0.0550155
+    - -0.11743746
+  - - 0.06101572
+    - 0.99697611
+    - -0.04812189
+  forearm_direction_rotation_tx_to_body:
+  - - -0.09440248
+    - -0.14311015
+    - -0.98519422
+  - - -0.99059824
+    - 0.11192604
+    - 0.07866182
+  - - 0.09901158
+    - 0.98335754
+    - -0.15233076
+  forearm_sensor_mount_rotation:
+  - - -0.02228723
+    - -0.99164205
+    - -0.12707995
+  - - 0.42073975
+    - -0.12461042
+    - 0.89858239
+  - - -0.90690757
+    - -0.03344067
+    - 0.42000045
+  elbow_angle_calibration_method: multi_pose_affine_with_anatomical_limits
+  elbow_angle_scale: 1.11305746
+  elbow_angle_offset_rad: 0.00016525
+  elbow_angle_min_rad: 0.0
+  elbow_angle_max_rad: 1.57079633
+  quality:
+    upper_position_rms_m: 0.0018895
+    forearm_position_rms_m: 0.00302986
+    upper_angle_rms_deg: 0.38550501
+    forearm_angle_rms_deg: 0.60978343
+    static_samples: 96.0
+    upper_assignment_excursion_deg: 8.3629
+    forearm_assignment_excursion_deg: 38.3143
+    twist_upper_excursion_deg: 2.6237
+    twist_forearm_excursion_deg: 36.3592
+    twist_axis_rms_error_deg: 2.2335
+    twist_axis_max_error_deg: 4.5422
+    twist_axis_motion_range_deg: 73.8978
+    as_reported_relative_rotation_rms_deg: 138.9195
+    transpose_relative_rotation_rms_deg: 131.0211
+    reference_max_error_deg: 12.5755
+    upper_reference_max_error_deg: 12.5755
+    forearm_reference_max_error_deg: 9.9972
+    forearm_twist_max_error_deg: 0.4271
+    upper_position_direction_errors_deg:
+    - 9.6637
+    - 9.7997
+    - 9.773
+    - 4.8699
+    - 2.1686
+    - 1.0887
+    - 1.9797
+    - 3.1541
+    - 4.4918
+    - 12.5399
+    - 12.5755
+    - 12.5206
+    - 1.7228
+    - 0.5027
+    - 1.2735
+    - 9.5933
+    - 8.0303
+    - 7.1216
+    - 11.8766
+    - 12.037
+    - 12.0314
+    forearm_direction_errors_deg:
+    - 4.9524
+    - 4.7969
+    - 4.4766
+    - 9.7712
+    - 9.9972
+    - 9.5724
+    - 6.8065
+    - 7.2733
+    - 7.5332
+    - 7.8317
+    - 7.8478
+    - 6.6387
+    - 5.566
+    - 5.0398
+    - 5.5767
+    forearm_twist_axis_direction_errors_deg:
+    - 4.8805
+    - 4.6568
+    - 4.4045
+    - 18.4966
+    - 18.2968
+    - 17.9375
+    - 10.4929
+    - 10.5226
+    - 10.7516
+    - 8.3695
+    - 8.5577
+    - 7.9099
+    - 5.7648
+    - 4.9157
+    - 5.3071
+    upper_position_model_rms_m: 0.03007634
+    upper_position_model_max_m: 0.04932929
+    upper_position_model_condition: 1.58908842
+    forearm_twist_repeatability_errors_deg:
+    - 0.4271
+    - 0.2323
+    - 0.359
+    elbow_raw_errors_deg:
+    - -4.0185
+    - -3.9217
+    - -4.4223
+    - 4.6207
+    - 4.8879
+    - 4.5638
+    - -7.1848
+    - -6.961
+    - -7.1612
+    - -10.6211
+    - -9.9725
+    - -9.3809
+    - -10.8269
+    - -11.1273
+    - -10.8766
+    elbow_corrected_errors_deg:
+    - 0.0
+    - 0.0
+    - 0.0
+    - 5.1526
+    - 5.4499
+    - 5.0892
+    - 0.0
+    - 0.0
+    - 0.0
+    - -1.6373
+    - -0.9153
+    - -0.2568
+    - -1.8663
+    - -2.2007
+    - -1.9216
+  arm_side: right
+  input_mirrored_xz_plane: true

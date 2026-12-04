@@ -1,52 +1,43 @@
-% 图：安装级自适应标定流程（TikZ）。
+% Figure: mounting calibration procedure (TikZ).
 \begin{tikzpicture}[
   every node/.append style={execute at begin node={\hyphenpenalty=10000\exhyphenpenalty=10000}},
   font=\small,
   >={Stealth[length=2.2mm]},
   stepbox/.style={draw=blue!55!black, rounded corners=2pt, fill=blue!7, align=center,
-               text width=5.0cm, minimum height=0.95cm, font=\footnotesize},
+               text width=4.2cm, minimum height=0.85cm, font=\footnotesize},
   fail/.style={draw=red!55!black, rounded corners=2pt, fill=red!6, align=center,
-               text width=3.9cm, minimum height=0.8cm, font=\footnotesize},
-  outcome/.style={rounded corners=2pt, align=center, minimum width=3.7cm,
-              minimum height=1.05cm, font=\footnotesize},
+               text width=2.6cm, minimum height=0.7cm, font=\footnotesize},
+  outcome/.style={rounded corners=2pt, align=center, minimum width=2.6cm,
+              minimum height=0.75cm, font=\footnotesize},
   flow/.style={->, thick, black!75},
   bad/.style={->, thick, red!60!black},
   cond/.style={font=\scriptsize, fill=white, inner sep=1pt, align=center},
 ]
-  \node[stepbox] (s1) at (0,0)
-       {\textbf{1. Static quality check}\\stand still $4\,\mathrm s$,\\position/orientation RMS};
-  \node[stepbox, below=0.6cm of s1] (s2)
-       {\textbf{2. Receiver identity check}\\flex the elbow, rotate the forearm};
-  \node[stepbox, below=0.6cm of s2] (s3)
-       {\textbf{3. Forearm twist-axis identification}\\upper arm vertical, elbow $90^\circ$,\\pro-/supination only};
-  \node[stepbox, below=0.6cm of s3] (s4)
-       {\textbf{4. Seven reference poses}\\each pose 3 times, hold $2\,\mathrm s$};
-  \node[stepbox, below=0.6cm of s4] (s5)
-       {\textbf{5. Parameter fitting}\\affine position model, forearm axis and\\alignment, elbow correction};
-  \node[stepbox, below=0.6cm of s5] (s6)
-       {\textbf{6. Quality check} (Table~\ref{tab:ch4_quality_gates})};
+  \node[stepbox] (s1) at (0,0) {\textbf{1. Static check}\\stand still 4\,s};
+  \node[stepbox, below=0.5cm of s1] (s2) {\textbf{2. Receiver identity check}};
+  \node[stepbox, below=0.5cm of s2] (s3) {\textbf{3. Forearm twist axis}\\rotate the forearm only};
+  \node[stepbox, below=0.5cm of s3] (s4) {\textbf{4. Reference poses}\\3 repeats, hold 2\,s};
+  \node[stepbox, below=0.5cm of s4] (s5) {\textbf{5. Parameter fitting}};
+  \node[stepbox, below=0.5cm of s5] (s6) {\textbf{6. Quality check}};
 
   \foreach \a/\b in {s1/s2, s2/s3, s3/s4, s4/s5, s5/s6} \draw[flow] (\a) -- (\b);
 
-  % ---- 失败分支（右侧）
-  \node[fail, right=2.3cm of s1] (f1) {Warning: check straps, metal\\and range; continue on confirm};
-  \node[fail, right=2.3cm of s2] (f2) {Stop, nothing saved;\\check receiver identity and mounting};
-  \node[fail, right=2.3cm of s3] (f3) {Repeat pro-/supination\\(up to 3 times)};
-  \node[fail, right=2.3cm of s4] (f4) {Re-record this pose only;\\accepted poses are kept};
+  % ---- failure branches
+  \node[fail, right=2.0cm of s1] (f1) {Warning};
+  \node[fail, right=2.0cm of s2] (f2) {Stop};
+  \node[fail, right=2.0cm of s3] (f3) {Repeat};
+  \node[fail, right=2.0cm of s4] (f4) {Re-record pose};
 
-  \draw[bad] (s1) -- node[cond, above] {RMS $>3\,\mathrm{mm}$\\or $>3^\circ$} (f1);
-  \draw[bad] (s2) -- node[cond, above] {forearm not clearly\\moving more} (f2);
-  \draw[bad] (s3) -- node[cond, above] {range $<55^\circ$ or\\RMS $>15^\circ$} (f3);
-  \draw[bad] (s4) -- node[cond, above] {repeat difference\\$>15^\circ$} (f4);
+  \draw[bad] (s1) -- node[cond, above] {noisy} (f1);
+  \draw[bad] (s2) -- node[cond, above] {unclear} (f2);
+  \draw[bad] (s3) -- node[cond, above] {range $<55^\circ$} (f3);
+  \draw[bad] (s4) -- node[cond, above] {repeats differ} (f4);
 
-  % ---- 三种结果
-  \node[outcome, draw=orange!70!black, fill=orange!10, below=1.0cm of s6] (o2)
-       {\textbf{Saved, simulation only}\\forearm error $20^\circ$ to $25^\circ$};
-  \node[outcome, draw=red!55!black, fill=red!8, left=0.35cm of o2] (o1)
-       {\textbf{Rejected}\\any saving limit exceeded};
-  \node[outcome, draw=green!45!black, fill=green!10, right=0.35cm of o2] (o3)
-       {\textbf{Saved, robot use}\\all checks passed};
-  \draw[flow] (s6.south) -- ++(0,-0.45) -| (o1.north);
+  % ---- outcomes
+  \node[outcome, draw=orange!70!black, fill=orange!10, below=0.9cm of s6] (o2) {Simulation only};
+  \node[outcome, draw=red!55!black, fill=red!8, left=0.3cm of o2] (o1) {Rejected};
+  \node[outcome, draw=green!45!black, fill=green!10, right=0.3cm of o2] (o3) {Robot use};
+  \draw[flow] (s6.south) -- ++(0,-0.4) -| (o1.north);
   \draw[flow] (s6.south) -- (o2.north);
-  \draw[flow] (s6.south) -- ++(0,-0.45) -| (o3.north);
+  \draw[flow] (s6.south) -- ++(0,-0.4) -| (o3.north);
 \end{tikzpicture}

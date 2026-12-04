@@ -1,9 +1,16 @@
 #!/usr/bin/env python3
 """Safety bridge from localhost UDP arm targets to the G1 arm SDK.
 
-The ROS 2 side sends five left-arm joint targets to UDP port 15000. This
-process runs in the host's Unitree Python environment, rate-limits the targets,
-checks freshness and joint bounds, and publishes them on rt/arm_sdk.
+The ROS 2 side sends arm joint targets to UDP port 15000. This process runs in
+the host's Unitree Python environment, rate-limits the targets, checks
+freshness and joint bounds, and publishes them on rt/arm_sdk.
+
+--arms selects the tracked arm(s): left (default, unchanged single-arm
+behaviour), right, or both. Packets:
+    G1A1: five left-arm values (pitch, roll, yaw, elbow, wrist)
+    G1A2: ten values, left arm then right arm (arm_target_udp_sender arms:=both)
+The right arm needs G1A2. Untracked arm joints are held at their measured
+takeover positions, as before.
 
 Without --execute no Unitree command publisher is created.
 """
@@ -31,6 +38,8 @@ from unitree_sdk2py.utils.crc import CRC
 
 PACKET = struct.Struct("!4sIQ5d")
 PACKET_MAGIC = b"G1A1"
+PACKET_DUAL = struct.Struct("!4sIQ10d")
+PACKET_DUAL_MAGIC = b"G1A2"
 ARM_SDK_WEIGHT = 29
 CONTROL_PERIOD = 0.02
 KP = 60.0
@@ -47,9 +56,32 @@ LEFT_ARM = (
     (18, "elbow", (-1.0472, 2.0944)),
     (19, "wrist", (-1.972222054, 1.972222054)),
 )
+# Right-arm limits from g1_23dof.urdf; the roll range is the mirrored left range.
+RIGHT_ARM = (
+    (22, "right_pitch", (-3.0892, 2.6704)),
+    (23, "right_roll", (-2.2515, 1.5882)),
+    (24, "right_yaw", (-2.6180, 2.6180)),
+    (25, "right_elbow", (-1.0472, 2.0944)),
+    (26, "right_wrist", (-1.972222054, 1.972222054)),
+)
+ARM_SELECTIONS = {
+    "left": LEFT_ARM,
+    "right": RIGHT_ARM,
+    "both": LEFT_ARM + RIGHT_ARM,
+}
+# Tracked joints, set once in main() from --arms. Every target tuple in this
+# file follows the order of ARM.
+ARM = LEFT_ARM
+ARMS = "left"
 CONTROLLED_JOINTS = (12, 15, 16, 17, 18, 19, 22, 23, 24, 25, 26)
 LEFT_ARM_JOINTS = tuple(index for index, _name, _limits in LEFT_ARM)
 LEFT_ARM_NAMES = tuple(name for _index, name, _limits in LEFT_ARM)
+RIGHT_ARM_NAMES = tuple(name for _index, name, _limits in RIGHT_ARM)
+ALL_ARM_NAMES = LEFT_ARM_NAMES + RIGHT_ARM_NAMES
+# Shoulder pitch/roll joints that receive gravity feedforward; set in main()
+# to the active pitch/roll joints of the tracked arm(s).
+PITCH_FF_INDICES = ()
+ROLL_FF_INDICES = ()
 BODY_AND_HELD_JOINTS = (
     0, 1, 2, 3, 4, 5,
     6, 7, 8, 9, 10, 11,
@@ -113,6 +145,8 @@ class StateReceiver:
 
 
 class UdpTargetReceiver:
+    """Latest UDP target, reduced to the tracked joints in ARM order."""
+
     def __init__(self, bind_host: str, port: int):
         self.socket = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
@@ -133,10 +167,23 @@ class UdpTargetReceiver:
             except BlockingIOError:
                 return
 
-            if len(payload) != PACKET.size:
+            if len(payload) == PACKET.size:
+                magic, sequence, timestamp_ns, *values = PACKET.unpack(payload)
+                if magic != PACKET_MAGIC or ARMS != "left":
+                    continue
+                target = values
+            elif len(payload) == PACKET_DUAL.size:
+                magic, sequence, timestamp_ns, *values = PACKET_DUAL.unpack(payload)
+                if magic != PACKET_DUAL_MAGIC:
+                    continue
+                target = {
+                    "left": values[:5],
+                    "right": values[5:],
+                    "both": values,
+                }[ARMS]
+            else:
                 continue
-            magic, sequence, timestamp_ns, *target = PACKET.unpack(payload)
-            if magic != PACKET_MAGIC or not all(math.isfinite(value) for value in target):
+            if not all(math.isfinite(value) for value in target):
                 continue
             self.target = tuple(target)
             self.sequence = sequence
@@ -184,9 +231,12 @@ def validate_tracking_state(state: LowState_, desired, args) -> None:
             f"limit is {args.max_tilt_deg:.1f} deg"
         )
 
-    held_joint_indices = BODY_AND_HELD_JOINTS + tuple(
+    tracked_indices = {index for index, _name, _limits in ARM}
+    held_joint_indices = tuple(
+        index for index in BODY_AND_HELD_JOINTS if index not in tracked_indices
+    ) + tuple(
         index
-        for index, name, _limits in LEFT_ARM
+        for index, name, _limits in ARM
         if name not in args.active_joint_names
     )
     fastest_body_index = max(
@@ -203,7 +253,7 @@ def validate_tracking_state(state: LowState_, desired, args) -> None:
 
     active_arm_indices = tuple(
         index
-        for index, name, _limits in LEFT_ARM
+        for index, name, _limits in ARM
         if name in args.active_joint_names
     )
     fastest_arm_index = max(
@@ -232,7 +282,7 @@ def validate_tracking_state(state: LowState_, desired, args) -> None:
 
 
 def validate_target(target) -> None:
-    for value, (_index, name, limits) in zip(target, LEFT_ARM):
+    for value, (_index, name, limits) in zip(target, ARM):
         if not limits[0] <= value <= limits[1]:
             raise RuntimeError(
                 f"{name} target {math.degrees(value):.1f} deg exceeds URDF limits"
@@ -251,7 +301,7 @@ def map_target_to_robot(target, baseline_target, initial, relative_to_start,
     """
     mapped = []
     for value, baseline, (index, name, _limits) in zip(
-            target, baseline_target, LEFT_ARM):
+            target, baseline_target, ARM):
         if name not in active_joint_names:
             mapped.append(float(initial[index]))
         elif relative_to_start:
@@ -264,7 +314,7 @@ def map_target_to_robot(target, baseline_target, initial, relative_to_start,
 def bound_target_to_safe_range(applied_target, initial, max_excursion_by_name):
     """Intersect the per-run excursion envelope with absolute URDF limits."""
     bounded_target = []
-    for value, (index, name, limits) in zip(applied_target, LEFT_ARM):
+    for value, (index, name, limits) in zip(applied_target, ARM):
         max_excursion = max_excursion_by_name[name]
         safe_lower = max(limits[0], initial[index] - max_excursion)
         safe_upper = min(limits[1], initial[index] + max_excursion)
@@ -290,9 +340,9 @@ def stable_target_from_samples(samples, active_joint_names,
 
     representative = tuple(
         float(statistics.median(sample[column] for sample in samples))
-        for column in range(len(LEFT_ARM))
+        for column in range(len(ARM))
     )
-    for column, (_index, name, _limits) in enumerate(LEFT_ARM):
+    for column, (_index, name, _limits) in enumerate(ARM):
         if name not in active_joint_names:
             continue
         maximum_deviation = max(
@@ -312,7 +362,7 @@ def maximum_active_target_difference(first, second, active_joint_names):
     """Return the largest named active-joint difference between two targets."""
     differences = [
         (abs(float(a) - float(b)), name)
-        for a, b, (_index, name, _limits) in zip(first, second, LEFT_ARM)
+        for a, b, (_index, name, _limits) in zip(first, second, ARM)
         if name in active_joint_names
     ]
     return max(differences, default=(0.0, "none"))
@@ -320,7 +370,7 @@ def maximum_active_target_difference(first, second, active_joint_names):
 
 def step_desired_arm_toward(desired, target, max_step):
     """Rate-limit one control-period step toward a five-joint arm target."""
-    for value, (index, _name, _limits) in zip(target, LEFT_ARM):
+    for value, (index, _name, _limits) in zip(target, ARM):
         difference = float(value) - float(desired[index])
         desired[index] += min(max(difference, -max_step), max_step)
 
@@ -340,7 +390,7 @@ def step_desired_arm_toward_with_tracking_guard(
     pre-step absolute tracking error.
     """
     guarded = {}
-    for value, (index, name, _limits) in zip(target, LEFT_ARM):
+    for value, (index, name, _limits) in zip(target, ARM):
         difference = float(value) - float(desired[index])
         step = min(max(difference, -max_step), max_step)
         if name in active_joint_names and abs(step) > 0.0:
@@ -382,23 +432,32 @@ def roll_gravity_feedforward_nm(roll_rad: float, down_reference_rad: float,
     return float(peak_torque_nm) * math.sin(relative_roll)
 
 
+def _roll_zero(roll_gravity_zero_rad, index) -> float:
+    """Roll DOWN reference of one arm (a float is the single-arm form)."""
+    if isinstance(roll_gravity_zero_rad, dict):
+        return float(roll_gravity_zero_rad.get(index, 0.0))
+    return float(roll_gravity_zero_rad)
+
+
 def fill_command(command, desired, weight: float,
                  pitch_gravity_ff_nm: float = 0.0,
                  roll_gravity_ff_nm: float = 0.0,
-                 roll_gravity_zero_rad: float = 0.0) -> None:
-    pitch_index = LEFT_ARM[0][0]
-    roll_index = LEFT_ARM[1][0]
+                 roll_gravity_zero_rad=0.0) -> None:
+    # The right arm is the mirror image of the left arm (g1_23dof.urdf). Its
+    # pitch keeps the sign of the left pitch and its roll angle and torque both
+    # change sign, so tau = peak*sin(q) for pitch and
+    # tau = peak*sin(q - q_down) for roll hold for both arms.
     for index in CONTROLLED_JOINTS:
         motor = command.motor_cmd[index]
         motor.tau = 0.0
-        if index == pitch_index and pitch_gravity_ff_nm > 0.0:
+        if index in PITCH_FF_INDICES and pitch_gravity_ff_nm > 0.0:
             # Ramp the explicit feedforward together with arm_sdk ownership so
             # takeover and release cannot introduce a torque step.
             motor.tau = weight * pitch_gravity_feedforward_nm(
                 desired[index], pitch_gravity_ff_nm)
-        elif index == roll_index and roll_gravity_ff_nm > 0.0:
+        elif index in ROLL_FF_INDICES and roll_gravity_ff_nm > 0.0:
             motor.tau = weight * roll_gravity_feedforward_nm(
-                desired[index], roll_gravity_zero_rad,
+                desired[index], _roll_zero(roll_gravity_zero_rad, index),
                 roll_gravity_ff_nm)
         motor.q = desired[index]
         motor.dq = 0.0
@@ -410,12 +469,27 @@ def fill_command(command, desired, weight: float,
 def publish_command(publisher, command, crc, desired, weight: float,
                     pitch_gravity_ff_nm: float = 0.0,
                     roll_gravity_ff_nm: float = 0.0,
-                    roll_gravity_zero_rad: float = 0.0) -> None:
+                    roll_gravity_zero_rad=0.0) -> None:
     fill_command(
         command, desired, weight, pitch_gravity_ff_nm,
         roll_gravity_ff_nm, roll_gravity_zero_rad)
     command.crc = crc.Crc(command)
     publisher.Write(command)
+
+
+def _tracked_side_prefixes():
+    """('' for left, 'right_' for right) for the tracked arms, in ARM order."""
+    prefixes = []
+    for _index, name, _limits in ARM:
+        prefix = "right_" if name.startswith("right_") else ""
+        if prefix not in prefixes:
+            prefixes.append(prefix)
+    return prefixes
+
+
+def _side_pitch_roll_indices(prefix):
+    arm = RIGHT_ARM if prefix == "right_" else LEFT_ARM
+    return arm[0][0], arm[1][0]
 
 
 def tracking_log_header():
@@ -429,11 +503,15 @@ def tracking_log_header():
         "imu_roll_rad",
         "imu_pitch_rad",
         "imu_yaw_rad",
-        "command_pitch_gravity_ff_nm",
-        "command_roll_gravity_ff_nm",
-        "roll_gravity_zero_rad",
     ]
-    for _index, name, _limits in LEFT_ARM:
+    # Left arm keeps the original single-arm column names.
+    for prefix in _tracked_side_prefixes():
+        columns.extend((
+            f"command_{prefix}pitch_gravity_ff_nm",
+            f"command_{prefix}roll_gravity_ff_nm",
+            f"{prefix}roll_gravity_zero_rad",
+        ))
+    for _index, name, _limits in ARM:
         columns.extend((
             f"source_target_{name}_rad",
             f"applied_target_{name}_rad",
@@ -463,15 +541,20 @@ def append_tracking_log(records, state, desired, target_receiver,
         transport_latency_ms,
         target_receiver.age() * 1000.0,
         *[float(value) for value in state.imu_state.rpy[:3]],
-        pitch_gravity_feedforward_nm(
-            desired[LEFT_ARM[0][0]], pitch_gravity_ff_nm),
-        roll_gravity_feedforward_nm(
-            desired[LEFT_ARM[1][0]], roll_gravity_zero_rad,
-            roll_gravity_ff_nm),
-        float(roll_gravity_zero_rad),
     ]
+    for prefix in _tracked_side_prefixes():
+        pitch_index, roll_index = _side_pitch_roll_indices(prefix)
+        roll_zero = _roll_zero(roll_gravity_zero_rad, roll_index)
+        row.extend((
+            pitch_gravity_feedforward_nm(desired[pitch_index], pitch_gravity_ff_nm)
+            if pitch_index in PITCH_FF_INDICES else 0.0,
+            roll_gravity_feedforward_nm(
+                desired[roll_index], roll_zero, roll_gravity_ff_nm)
+            if roll_index in ROLL_FF_INDICES else 0.0,
+            roll_zero,
+        ))
     for source_value, applied_value, (index, _name, _limits) in zip(
-            target_receiver.target, applied_target, LEFT_ARM):
+            target_receiver.target, applied_target, ARM):
         row.extend((
             float(source_value), float(applied_value), float(desired[index])))
     for index in STATIONARY_JOINTS:
@@ -502,7 +585,11 @@ def wait_for_target(target_receiver: UdpTargetReceiver, timeout: float):
             validate_target(target_receiver.target)
             return target_receiver.target
         time.sleep(0.02)
-    raise RuntimeError("no valid UDP arm target received")
+    raise RuntimeError(
+        "no valid UDP arm target received"
+        + ("" if ARMS == "left" else
+           " (--arms right/both needs G1A2 packets: run arm_target_udp_sender "
+           "with arms:=both)"))
 
 
 def run_bridge(args, state_receiver, target_receiver, tracking_records) -> None:
@@ -515,7 +602,12 @@ def run_bridge(args, state_receiver, target_receiver, tracking_records) -> None:
         index: state.motor_state[index].q
         for index in CONTROLLED_JOINTS
     }
-    roll_gravity_zero_rad = float(initial[LEFT_ARM[1][0]])
+    # Measured takeover (DOWN) roll of every tracked arm, keyed by joint index.
+    roll_gravity_zero_rad = {
+        arm[1][0]: float(initial[arm[1][0]])
+        for arm in (LEFT_ARM, RIGHT_ARM)
+        if arm[1][0] in {index for index, _name, _limits in ARM}
+    }
     desired = dict(initial)
     baseline_target = wait_for_target(target_receiver, 5.0)
     first_target = map_target_to_robot(
@@ -527,7 +619,7 @@ def run_bridge(args, state_receiver, target_receiver, tracking_records) -> None:
     )
     validate_target(first_target)
 
-    for value, (index, name, _limits) in zip(first_target, LEFT_ARM):
+    for value, (index, name, _limits) in zip(first_target, ARM):
         difference = abs(value - initial[index])
         max_excursion = args.max_excursion_by_name[name]
         if difference > max_excursion:
@@ -538,11 +630,11 @@ def run_bridge(args, state_receiver, target_receiver, tracking_records) -> None:
 
     source_text = " ".join(
         f"{name}={math.degrees(value):+.1f}"
-        for value, (_index, name, _limits) in zip(baseline_target, LEFT_ARM)
+        for value, (_index, name, _limits) in zip(baseline_target, ARM)
     )
     applied_text = " ".join(
         f"{name}={math.degrees(value):+.1f}"
-        for value, (_index, name, _limits) in zip(first_target, LEFT_ARM)
+        for value, (_index, name, _limits) in zip(first_target, ARM)
     )
     print(f"Fresh ROS arm target received: {source_text} deg")
     if args.relative_to_start:
@@ -555,7 +647,7 @@ def run_bridge(args, state_receiver, target_receiver, tracking_records) -> None:
         "Per-joint excursion limits: "
         + " ".join(
             f"{name}={math.degrees(args.max_excursion_by_name[name]):.1f}"
-            for name in LEFT_ARM_NAMES
+            for _index, name, _limits in ARM
         )
         + " deg"
     )
@@ -573,10 +665,14 @@ def run_bridge(args, state_receiver, target_receiver, tracking_records) -> None:
     else:
         print("Pitch gravity feedforward: disabled (0.00 N m).")
     if args.roll_gravity_ff_nm > 0.0:
+        zeros_text = ", ".join(
+            f"{JOINT_NAMES[index]}={math.degrees(value):+.2f}"
+            for index, value in roll_gravity_zero_rad.items()
+            if index in ROLL_FF_INDICES)
         print(
             "Roll gravity feedforward: ENABLED; peak="
             f"{args.roll_gravity_ff_nm:.2f} N m at 90 deg from DOWN, "
-            f"DOWN zero={math.degrees(roll_gravity_zero_rad):+.2f} deg, "
+            f"DOWN zero {zeros_text} deg, "
             "tau=peak*sin(commanded roll - DOWN zero)."
         )
     else:
@@ -680,7 +776,7 @@ def run_bridge(args, state_receiver, target_receiver, tracking_records) -> None:
             )
             validate_target(frozen_alignment_target)
             for value, (index, name, _limits) in zip(
-                    frozen_alignment_target, LEFT_ARM):
+                    frozen_alignment_target, ARM):
                 difference = abs(value - initial[index])
                 limit = args.max_excursion_by_name[name]
                 if difference > limit:
@@ -693,7 +789,7 @@ def run_bridge(args, state_receiver, target_receiver, tracking_records) -> None:
             alignment_text = " ".join(
                 f"{name}={math.degrees(value):+.1f}"
                 for value, (_index, name, _limits) in zip(
-                    frozen_alignment_target, LEFT_ARM)
+                    frozen_alignment_target, ARM)
                 if name in args.active_joint_names
             )
             print(
@@ -766,7 +862,7 @@ def run_bridge(args, state_receiver, target_receiver, tracking_records) -> None:
                         name,
                     )
                     for value, (index, name, _limits) in zip(
-                        frozen_alignment_target, LEFT_ARM)
+                        frozen_alignment_target, ARM)
                     if name in args.active_joint_names
                 )
                 command_error, _command_error_name = max(
@@ -775,7 +871,7 @@ def run_bridge(args, state_receiver, target_receiver, tracking_records) -> None:
                         name,
                     )
                     for value, (index, name, _limits) in zip(
-                        frozen_alignment_target, LEFT_ARM)
+                        frozen_alignment_target, ARM)
                     if name in args.active_joint_names
                 )
                 within_tolerance = (
@@ -869,7 +965,7 @@ def run_bridge(args, state_receiver, target_receiver, tracking_records) -> None:
                             target_receiver.target,
                             applied_target,
                             bounded_target,
-                            LEFT_ARM):
+                            ARM):
                     if name in args.active_joint_names:
                         clipped = (
                             abs(float(applied_value) - float(bounded_value)) > 1e-9
@@ -884,13 +980,13 @@ def run_bridge(args, state_receiver, target_receiver, tracking_records) -> None:
                             f" err={math.degrees(abs(desired[index] - state.motor_state[index].q)):.1f}"
                             + (
                                 f" ff={pitch_gravity_feedforward_nm(desired[index], args.pitch_gravity_ff_nm):+.2f}Nm"
-                                if name == "pitch" and args.pitch_gravity_ff_nm > 0.0
+                                if index in PITCH_FF_INDICES and args.pitch_gravity_ff_nm > 0.0
                                 else ""
                             )
                             + (
                                 " ff="
-                                f"{roll_gravity_feedforward_nm(desired[index], roll_gravity_zero_rad, args.roll_gravity_ff_nm):+.2f}Nm"
-                                if name == "roll" and args.roll_gravity_ff_nm > 0.0
+                                f"{roll_gravity_feedforward_nm(desired[index], _roll_zero(roll_gravity_zero_rad, index), args.roll_gravity_ff_nm):+.2f}Nm"
+                                if index in ROLL_FF_INDICES and args.roll_gravity_ff_nm > 0.0
                                 else ""
                             )
                             + (" LAG-GUARD" if name in lag_guarded else "")
@@ -973,9 +1069,15 @@ def main() -> int:
             "a per-joint option overrides it"
         ),
     )
-    for joint_name in LEFT_ARM_NAMES:
+    parser.add_argument(
+        "--arms",
+        choices=tuple(ARM_SELECTIONS),
+        default="left",
+        help="tracked arm(s); right and both need G1A2 packets (default left)",
+    )
+    for joint_name in ALL_ARM_NAMES:
         parser.add_argument(
-            f"--max-excursion-{joint_name}-deg",
+            f"--max-excursion-{joint_name.replace('_', '-')}-deg",
             type=float,
             default=None,
             help=(
@@ -1001,7 +1103,7 @@ def main() -> int:
         type=float,
         default=0.0,
         help=(
-            "experimental left-shoulder-pitch gravity feedforward amplitude "
+            "experimental shoulder-pitch gravity feedforward amplitude "
             "in N m at +/-90 degrees; default 0 disables it and the initial "
             f"commissioning cap is {MAX_PITCH_GRAVITY_FF_NM:.1f} N m"
         ),
@@ -1011,7 +1113,7 @@ def main() -> int:
         type=float,
         default=0.0,
         help=(
-            "experimental left-shoulder-roll gravity feedforward amplitude "
+            "experimental shoulder-roll gravity feedforward amplitude "
             "in N m at 90 degrees from the measured takeover/DOWN angle; "
             "default 0 disables it and the initial commissioning cap is "
             f"{MAX_ROLL_GRAVITY_FF_NM:.1f} N m"
@@ -1079,12 +1181,14 @@ def main() -> int:
     parser.add_argument(
         "--active-joints",
         nargs="+",
-        choices=LEFT_ARM_NAMES,
-        default=list(LEFT_ARM_NAMES),
+        choices=ALL_ARM_NAMES,
+        default=None,
         metavar="JOINT",
         help=(
-            "left-arm joints allowed to track; other left-arm joints remain "
-            "at their measured takeover positions"
+            "joints of the tracked arm(s) allowed to track (left: pitch roll "
+            "yaw elbow wrist; right: right_pitch ... right_wrist); default all "
+            "joints of --arms. Other joints remain at their measured takeover "
+            "positions"
         ),
     )
     parser.add_argument(
@@ -1098,7 +1202,23 @@ def main() -> int:
         help="publish to rt/arm_sdk; without this flag the bridge is read-only",
     )
     args = parser.parse_args()
+    global ARM, ARMS, PITCH_FF_INDICES, ROLL_FF_INDICES
+    ARMS = args.arms
+    ARM = ARM_SELECTIONS[ARMS]
+    tracked_names = tuple(name for _index, name, _limits in ARM)
+    if args.active_joints is None:
+        args.active_joints = list(tracked_names)
+    outside = [name for name in args.active_joints if name not in tracked_names]
+    if outside:
+        parser.error(
+            f"--active-joints {outside} are not joints of --arms {ARMS}")
     args.active_joint_names = frozenset(args.active_joints)
+    PITCH_FF_INDICES = tuple(
+        index for index, name, _limits in ARM
+        if name.endswith("pitch") and name in args.active_joint_names)
+    ROLL_FF_INDICES = tuple(
+        index for index, name, _limits in ARM
+        if name.endswith("roll") and name in args.active_joint_names)
 
     if (not math.isfinite(args.pitch_gravity_ff_nm)
             or args.pitch_gravity_ff_nm < 0.0
@@ -1107,10 +1227,9 @@ def main() -> int:
             "--pitch-gravity-ff-nm must be finite and in [0, "
             f"{MAX_PITCH_GRAVITY_FF_NM:.1f}]"
         )
-    if (args.pitch_gravity_ff_nm > 0.0
-            and "pitch" not in args.active_joint_names):
+    if args.pitch_gravity_ff_nm > 0.0 and not PITCH_FF_INDICES:
         parser.error(
-            "--pitch-gravity-ff-nm requires pitch in --active-joints"
+            "--pitch-gravity-ff-nm requires a shoulder pitch in --active-joints"
         )
     if (not math.isfinite(args.roll_gravity_ff_nm)
             or args.roll_gravity_ff_nm < 0.0
@@ -1119,10 +1238,9 @@ def main() -> int:
             "--roll-gravity-ff-nm must be finite and in [0, "
             f"{MAX_ROLL_GRAVITY_FF_NM:.1f}]"
         )
-    if (args.roll_gravity_ff_nm > 0.0
-            and "roll" not in args.active_joint_names):
+    if args.roll_gravity_ff_nm > 0.0 and not ROLL_FF_INDICES:
         parser.error(
-            "--roll-gravity-ff-nm requires roll in --active-joints"
+            "--roll-gravity-ff-nm requires a shoulder roll in --active-joints"
         )
 
     if args.execute and not (args.relative_to_start or args.absolute_alignment):
@@ -1168,8 +1286,8 @@ def main() -> int:
         - args.tracking_error_slowdown_margin_deg)
 
     args.max_excursion_by_name = {}
-    for joint_name in LEFT_ARM_NAMES:
-        option_name = f"--max-excursion-{joint_name}-deg"
+    for joint_name in tracked_names:
+        option_name = f"--max-excursion-{joint_name.replace('_', '-')}-deg"
         override = getattr(args, f"max_excursion_{joint_name}_deg")
         if override is not None:
             if not math.isfinite(override) or override <= 0.0:
@@ -1186,7 +1304,7 @@ def main() -> int:
     state_receiver.start()
     print(
         f"Waiting for LowState and UDP targets on {args.bind_host}:{args.port}. "
-        f"execute={args.execute}"
+        f"arms={ARMS} execute={args.execute}"
     )
 
     try:
@@ -1230,7 +1348,7 @@ def main() -> int:
             )
             violations = []
             for source_value, applied_value, (index, name, _limits) in zip(
-                    source_target, applied_target, LEFT_ARM):
+                    source_target, applied_target, ARM):
                 actual = float(state.motor_state[index].q)
                 difference = abs(float(applied_value) - actual)
                 limit = args.max_excursion_by_name[name]

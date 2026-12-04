@@ -1,0 +1,57 @@
+% Title page in the format of the MiMed thesis template (SA.zip, titlepage.tex).
+\def\titlePageLeftMargin{    2.10 cm}
+\def\titlePageRightMargin{   1.35 cm}
+\def\titlePageUpperSpacing{ -2.55 cm}
+
+\thispagestyle{empty}
+
+\begin{textblock*}{9 cm}(27mm,15mm)
+	\includegraphics[valign=t]{./images/__titlePage/MW_CMYK-eps-converted-to.pdf}
+	\hspace{5 mm}
+	\includegraphics[valign=t]{./images/__titlePage/MED_CMYK-eps-converted-to.pdf}
+	\hspace{5 mm}
+	\includegraphics[valign=t]{./images/__titlePage/MiMed-eps-converted-to.pdf}
+\end{textblock*}
+
+\begin{textblock*}{2 cm}(17.7 cm, 15mm)
+	\includegraphics[]{./images/__titlePage/TUMLogo_oZ_Outline_blau_CMYK-eps-converted-to.pdf}
+\end{textblock*}
+
+\hspace{5 mm}
+
+\begin{center}
+	\begin{singlespace}
+		\small Technische Universität München\smallskip\\
+		Fakultät für Maschinenwesen\smallskip\\
+		Lehrstuhl für Mikrotechnik und Medizingerätetechnik\smallskip\\
+		\thesisProf
+	\end{singlespace}
+\end{center}
+\vspace{0.8 cm}
+\begin{center}
+	{\large \thesisType}
+\end{center}
+\vspace{0.70 cm}
+\begin{center}
+	{\Large \thesisTitle\\
+	\vspace{0.50 cm}}
+\end{center}
+\vspace{1.20 cm}
+\begin{center}
+	{\large \thesisAuthor \\
+		Matr.-Nr.: \thesisAuthorRegistrationNumber}
+\end{center}
+
+%% Betreuer
+\begin{textblock*}{80 mm}(27mm,21cm)%
+	\begin{singlespace}
+		\begin{tabular}{p{3.5cm}p{7cm}}
+			Betreuender \mbox{Hochschullehrer}: & \thesisProf \\
+		\end{tabular}
+	\end{singlespace}
+	\begin{tabular}{p{3.5cm}p{7cm}}
+		Betreuer: & \thesisSupervisors \\
+		Ausgegeben am: & \thesisIssuingDateEN \\
+		Abgegeben am: & \thesisDateEN \\
+	\end{tabular}
+\end{textblock*}

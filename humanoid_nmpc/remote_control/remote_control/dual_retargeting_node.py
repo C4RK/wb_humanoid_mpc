@@ -14,9 +14,20 @@ from rclpy.executors import ExternalShutdownException
 from rclpy.node import Node
 from sensor_msgs.msg import JointState
 
+from remote_control.arm_side import (
+    SIDE_ARM_TARGET_TOPICS,
+    SIDE_JOINT_NAMES,
+    SIDE_POSE_TOPICS,
+    check_side,
+    mirror_position,
+    mirror_rotation,
+    to_side_angles,
+    write_arm_into_joint_vector,
+)
 from remote_control.g1_arm_collision import G1ArmCollisionFilter
 from remote_control.dual_calibration_node import (
     CALIBRATION_LOG_DIR,
+    dual_calibration_file,
     load_dual_calibration,
 )
 from remote_control.dual_retargeting_kinematics import (
@@ -33,7 +44,6 @@ from remote_control.retargeting_kinematics import shoulder_pitch_roll_continuous
 from remote_control.retargeting_node import (
     DEFAULT_JOINT_STATE,
     JOINT_LIMITS,
-    LEFT_ARM_INDICES,
 )
 
 
@@ -68,7 +78,26 @@ def _message_quaternion(msg: PoseStamped):
 class DualRetargetingNode(Node):
     def __init__(self):
         super().__init__('dual_retargeting_node')
-        calibration = load_dual_calibration()
+        # arm_side=right mirrors the right-arm poses into the left-equivalent
+        # frame (arm_side.py), runs the unchanged left-arm solver and torso
+        # filter, and maps the result to the right G1 joints.
+        self.declare_parameter('arm_side', 'left')
+        # full: publish the whole MPC joint vector (single-arm use).
+        # arm:  publish only this arm's joints, with names, on
+        #       /arm_target/<side>; dual_arm_target_merger combines both arms.
+        self.declare_parameter('output_mode', 'full')
+        self.arm_side = check_side(self.get_parameter('arm_side').value)
+        self.mirror_input = self.arm_side == 'right'
+        self.output_mode = str(self.get_parameter('output_mode').value).strip().lower()
+        if self.output_mode not in ('full', 'arm'):
+            raise ValueError("output_mode must be 'full' or 'arm'")
+        calibration_path = dual_calibration_file(self.arm_side)
+        calibration = load_dual_calibration(calibration_path)
+        if bool(calibration.get('input_mirrored_xz_plane', False)) != self.mirror_input:
+            raise ValueError(
+                f'{calibration_path} was not recorded for the {self.arm_side} '
+                'arm (mirror flag mismatch). Run dual_calibration_node with '
+                f'arm_side:={self.arm_side}.')
 
         self.calibration_mode = calibration['mode']
         self.calibration_dry_run_only = bool(
@@ -227,10 +256,18 @@ class DualRetargetingNode(Node):
                 'hardware publication limit. Recalibrate before '
                 'publishing robot joint targets, or set simulation_only:=true '
                 'to publish solely on /arm_joint_target_sim for MuJoCo.')
+        if (self.arm_side == 'right' and self.output_mode == 'full' and
+                self.publish_joint_targets and not self.simulation_only):
+            raise ValueError(
+                'output_mode:=full on the real robot carries only the left arm. '
+                'For the right arm use output_mode:=arm with '
+                'dual_arm_target_merger output_topic:=/arm_joint_target, '
+                'arm_target_udp_sender arms:=both and g1_arm_sdk_bridge.py '
+                '--arms right|both.')
 
         quality = calibration.get('quality', {})
         self.get_logger().info(
-            'Loaded dual calibration: '
+            f'Loaded {self.arm_side} dual calibration {calibration_path}: '
             f'mode={self.calibration_mode}, '
             f'upper_position_model={'affine_ellipsoid' if self.use_hybrid and self.use_affine_upper_position else 'sphere'}, '
             f'rotation={self.rotation_convention}, '
@@ -254,12 +291,19 @@ class DualRetargetingNode(Node):
             self._filtered_angles = initial_collision_result.angles_rad.copy()
             self._last_safe_arm_angles = (
                 initial_collision_result.angles_rad.copy())
-            for value, index in zip(
-                    self._last_safe_arm_angles, LEFT_ARM_INDICES):
-                self._joint_state[index] = float(value)
+            write_arm_into_joint_vector(
+                self._joint_state,
+                to_side_angles(self._last_safe_arm_angles, self.arm_side),
+                self.arm_side)
         else:
             self._filtered_angles = np.zeros(5)
             self._last_safe_arm_angles = None
+        if (self.arm_side == 'right' and self.output_mode == 'full' and
+                len(self._joint_state) <= 22):
+            self.get_logger().info(
+                'right_wrist_roll_joint is a fixed joint of the MPC model '
+                '(22-element joint vector); the right wrist angle is computed '
+                'and logged but not published.')
         self._collision_filter_was_active = False
         self._pitch_singularity_locked = False
         self._pitch_observability = 1.0
@@ -269,13 +313,17 @@ class DualRetargetingNode(Node):
         self._diagnostic_saved = False
         self._diagnostic_started_at = datetime.now(timezone.utc)
 
+        upper_topic, forearm_topic = SIDE_POSE_TOPICS[self.arm_side]
         self.create_subscription(
-            PoseStamped, '/em/upper_arm_pose', self._on_upper_pose, 20)
+            PoseStamped, upper_topic, self._on_upper_pose, 20)
         self.create_subscription(
-            PoseStamped, '/em/forearm_pose', self._on_forearm_pose, 20)
-        self._target_topic = (
-            '/arm_joint_target_sim' if self.simulation_only
-            else '/arm_joint_target')
+            PoseStamped, forearm_topic, self._on_forearm_pose, 20)
+        if self.output_mode == 'arm':
+            self._target_topic = SIDE_ARM_TARGET_TOPICS[self.arm_side]
+        else:
+            self._target_topic = (
+                '/arm_joint_target_sim' if self.simulation_only
+                else '/arm_joint_target')
         self._publisher = self.create_publisher(
             JointState, self._target_topic, 10)
         self._watchdog_timer = self.create_timer(0.1, self._watchdog)
@@ -291,7 +339,11 @@ class DualRetargetingNode(Node):
             f'ENABLED with {self.torso_collision_margin*1000:.0f} mm margin'
             if self.enable_torso_collision_filter else 'DISABLED')
         self.get_logger().info(
-            f'G1 left-arm/torso collision filter is {collision_state}.')
+            f'{self.arm_side.upper()} arm: input {upper_topic}, {forearm_topic}'
+            + (' (mirrored to the left-equivalent frame)' if self.mirror_input else '')
+            + f'; output {self._target_topic} ({self.output_mode}).')
+        self.get_logger().info(
+            f'G1 {self.arm_side}-arm/torso collision filter is {collision_state}.')
         if self.record_diagnostics:
             self.get_logger().info(
                 'Full-rate diagnostic recording is ENABLED. Press Ctrl+C to '
@@ -371,6 +423,9 @@ class DualRetargetingNode(Node):
             return
         p_u, R_u = _message_pose(upper_msg)
         p_f, R_f = _message_pose(forearm_msg)
+        if self.mirror_input:
+            p_u, R_u = mirror_position(p_u), mirror_rotation(R_u)
+            p_f, R_f = mirror_position(p_f), mirror_rotation(R_f)
         q_u_reported = _message_quaternion(upper_msg)
         q_f_reported = _message_quaternion(forearm_msg)
         R_u = apply_rotation_convention(R_u, self.rotation_convention)
@@ -564,8 +619,11 @@ class DualRetargetingNode(Node):
         else:
             commanded = pre_collision.copy()
 
-        for value, index in zip(commanded, LEFT_ARM_INDICES):
-            self._joint_state[index] = float(value)
+        # All processing above is in left-equivalent angles; only the output
+        # is mapped to the joints of this side.
+        side_commanded = to_side_angles(commanded, self.arm_side)
+        write_arm_into_joint_vector(
+            self._joint_state, side_commanded, self.arm_side)
 
         if self.record_diagnostics:
             upper_norm = float(np.linalg.norm(upper_direction))
@@ -597,6 +655,7 @@ class DualRetargetingNode(Node):
                 'corrected_elbow_angle_rad': float(raw[3]),
                 'pre_collision_joint_angles_rad': pre_collision.copy(),
                 'commanded_joint_angles_rad': np.asarray(commanded, dtype=float),
+                'side_joint_angles_rad': np.asarray(side_commanded, dtype=float),
                 'collision_raw_clearance_m': collision_raw_clearance,
                 'collision_safe_clearance_m': collision_safe_clearance,
                 'collision_filter_active': collision_active,
@@ -623,13 +682,18 @@ class DualRetargetingNode(Node):
 
         output = JointState()
         output.header.stamp = upper_msg.header.stamp
-        output.position = list(self._joint_state)
+        if self.output_mode == 'arm':
+            output.name = list(SIDE_JOINT_NAMES[self.arm_side])
+            output.position = [float(value) for value in side_commanded]
+        else:
+            output.position = list(self._joint_state)
         if self.publish_joint_targets:
             self._publisher.publish(output)
         self._last_pair_wall = time.monotonic()
 
-        degrees = np.degrees(commanded)
-        message = (
+        # Logged in G1 joint angles of this side.
+        degrees = np.degrees(side_commanded)
+        message = (f'[{self.arm_side}] ' if self.mirror_input else '') + (
             f'pitch={degrees[0]:+.1f} roll={degrees[1]:+.1f} '
             f'yaw={degrees[2]:+.1f} elbow={degrees[3]:+.1f} '
             f'wrist={degrees[4]:+.1f} deg')
@@ -671,7 +735,8 @@ class DualRetargetingNode(Node):
         timestamp = self._diagnostic_started_at.strftime('%Y%m%dT%H%M%SZ')
         path = os.path.join(
             self.diagnostic_log_dir,
-            f'dual_retargeting_{timestamp}.npz')
+            f'dual_retargeting_{self.arm_side + "_" if self.mirror_input else ""}'
+            f'{timestamp}.npz')
         keys = tuple(self._diagnostic_records[0].keys())
         arrays = {
             key: np.asarray([record[key] for record in self._diagnostic_records])
@@ -679,6 +744,8 @@ class DualRetargetingNode(Node):
         }
         arrays.update({
             'joint_names': np.asarray(ARM_JOINT_KEYS),
+            'side_joint_names': np.asarray(SIDE_JOINT_NAMES[self.arm_side]),
+            'arm_side': np.asarray(self.arm_side),
             'calibration_mode': np.asarray(self.calibration_mode),
             'upper_position_model': np.asarray(
                 'affine_ellipsoid'

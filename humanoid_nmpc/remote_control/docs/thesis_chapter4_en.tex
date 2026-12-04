@@ -1,0 +1,581 @@
+% Chapter 4 (English). Translated from thesis_chapter4_draft_zh.tex.
+
+\chapter{Adaptive Calibration and Pose Estimation}
+\label{chap:adaptive_calibration_arm_estimation}
+
+\section{Problem and Approach}
+\label{sec:ch4_problem_overview}
+
+The system receives the positions and orientations of the two receivers in the transmitter
+frame at about $50\,\mathrm{Hz}$. Each time the receivers are put on, they sit on the arm at a
+slightly different angle, and because of the straps and the skin they do not move exactly like
+the bones underneath. This chapter first uses a short set of reference movements to find how the
+receivers sit on the arm, and then turns the synchronised poses into five motion variables of
+the human left arm
+\begin{equation}
+  \boldsymbol q_h =
+  \begin{bmatrix}
+    q_p & q_r & q_y & q_e & q_w
+  \end{bmatrix}^{\mathrm T}\in\mathbb R^5,
+  \label{eq:ch4_human_arm_state}
+\end{equation}
+where $q_p$, $q_r$ and $q_y$ are the shoulder pitch (swinging the arm forward and back), roll
+(swinging it out to the side) and yaw (turning it about the upper arm), $q_e$ is the change of the elbow from about $90^\circ$ of bending towards a
+straight arm, and $q_w$ is the forearm rotation. The variables are defined like the joints of
+the G1 left arm, not like clinical joint angles.
+
+Finding the fixed relation between the receivers and the arm segments is called calibration
+\cite{cutti2008ambulatory,picerno2019upper,zabat2019multiple,adjel2025influence}. Here the
+calibration finds the rotation from the transmitter frame to the body frame, the direction of
+the forearm as seen from the forearm receiver, the mapping from the upper arm receiver position
+to the upper arm direction, the forearm rotation axis, the angle at which the forearm receiver
+sits on the forearm (which sets the zero of the forearm rotation), and the gain and offset of
+the elbow angle. When a receiver or the transmitter is taken off or moved, the calibration is
+repeated.
+
+\subsection{Frames and Notation}
+\label{subsec:ch4_frames_notation}
+
+Table~\ref{tab:ch4_coordinate_frames} lists the frames used in this chapter.
+\begin{table}[htbp]
+  \centering
+  \caption{Frames used for human arm estimation}
+  \label{tab:ch4_coordinate_frames}
+  \begin{tabularx}{\linewidth}{@{}llX@{}}
+    \toprule
+    Symbol & Name & Meaning \\
+    \midrule
+    $\{T\}$ & Transmitter & EM transmitter frame \\
+    $\{B\}$ & Body & Body frame, same convention as the robot: $+x$ forward, $+y$ left, $+z$ up \\
+    $\{U\}$ & Upper arm & Frame of the upper arm receiver \\
+    $\{F\}$ & Forearm & Frame of the forearm receiver \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+The notation follows Chapter~\ref{chap:system_design_modeling}: ${}^{T}\boldsymbol p_U$ and
+${}^{T}\boldsymbol p_F$ are the receiver positions in $\{T\}$, and ${}^{T}\boldsymbol R_U$ and
+${}^{T}\boldsymbol R_F$ are the receiver orientations. ${}^{B}\boldsymbol u$ and
+${}^{B}\boldsymbol f$ are the unit directions of the upper arm (shoulder $\to$ elbow) and the
+forearm (elbow $\to$ wrist) in $\{B\}$.
+
+The upper arm and forearm directions in the zero pose are defined as
+\begin{equation}
+  \boldsymbol a_{u,0}=\begin{bmatrix}0&0&-1\end{bmatrix}^{\mathrm T},
+  \qquad
+  \boldsymbol a_{f,0}=\begin{bmatrix}1&0&0\end{bmatrix}^{\mathrm T},
+  \label{eq:ch4_zero_segment_axes}
+\end{equation}
+that is, the upper arm hangs down, the elbow is bent by about $90^\circ$ and the forearm points
+straight forward. This is the joint zero of G1; it differs from the standard anatomical
+posture~\cite{wu2005isb}. Figure~\ref{fig:ch4_frames_zero_pose} shows the
+axes, the receivers and the zero-pose directions.
+
+\begin{figure}[htbp]
+  \centering
+  \input{figures/ch4_fig_frames_zero_pose.tex}
+  \caption{Receiver placement, frames and kinematic zero pose}
+  \label{fig:ch4_frames_zero_pose}
+\end{figure}
+
+\subsection{Five-DOF Kinematic Model}
+\label{subsec:ch4_five_dof_model}
+
+The model has three shoulder rotations, one elbow extension and one forearm rotation, five DOF
+in total; the wrist pitch and yaw of G1 are not included. Column vectors are used, and the three
+elementary rotation matrices are
+\begin{equation}
+\begin{split}
+\boldsymbol R_x(\alpha)&=
+\begin{bmatrix}1&0&0\\0&\cos\alpha&-\sin\alpha\\0&\sin\alpha&\cos\alpha\end{bmatrix},\\
+\boldsymbol R_y(\beta)&=
+\begin{bmatrix}\cos\beta&0&\sin\beta\\0&1&0\\-\sin\beta&0&\cos\beta\end{bmatrix},\\
+\boldsymbol R_z(\gamma)&=
+\begin{bmatrix}\cos\gamma&-\sin\gamma&0\\\sin\gamma&\cos\gamma&0\\0&0&1\end{bmatrix}.
+\end{split}
+\label{eq:ch4_elementary_rotations}
+\end{equation}
+The rotations of the upper arm and the forearm relative to the body frame are
+\begin{align}
+  {}^{B}\boldsymbol R_S
+  &=\boldsymbol R_y(q_p)\boldsymbol R_x(q_r)\boldsymbol R_z(q_y),
+  \label{eq:ch4_shoulder_rotation}\\
+  {}^{B}\boldsymbol R_E
+  &={}^B\boldsymbol R_S\boldsymbol R_y(q_e),
+  \label{eq:ch4_forearm_rotation}
+\end{align}
+and the segment directions are
+\begin{equation}
+  {}^{B}\boldsymbol u={}^B\boldsymbol R_S\boldsymbol a_{u,0},
+  \qquad
+  {}^{B}\boldsymbol f={}^B\boldsymbol R_E\boldsymbol a_{f,0}.
+  \label{eq:ch4_segment_directions}
+\end{equation}
+Each of the five human variables thus has a matching joint on the G1 left arm.
+
+\label{subsec:ch4_measurement_dof_correspondence}
+Table~\ref{tab:ch4_measurement_to_joint} shows where each of the five DOF comes from. The
+upper arm direction is computed from the position of the upper arm receiver and gives $q_p$ and
+$q_r$. It cannot give $q_y$, because turning the upper arm about itself does not change its
+direction. $q_y$ and $q_e$ therefore come from the forearm direction: its angle to the upper arm
+gives $q_e$, and the side to which it leans gives $q_y$. Finally, the forearm receiver turns
+with the forearm when the forearm rotates about its own axis. Once the rotation caused by the
+shoulder and elbow is removed from the receiver orientation, the rotation that remains is
+$q_w$.
+
+\begin{table}[htbp]
+  \centering
+  \caption{Measurements and the five DOF}
+  \label{tab:ch4_measurement_to_joint}
+  \begin{tabularx}{\linewidth}{@{}lXX@{}}
+    \toprule
+    Variable & Measurement used & Meaning \\
+    \midrule
+    $q_p,q_r$ & Upper arm direction ${}^{B}\hat{\boldsymbol u}$ & Pointing direction of the upper arm \\
+    $q_e$ & Angle between ${}^{B}\hat{\boldsymbol u}$ and the forearm direction
+            ${}^{B}\hat{\boldsymbol f}$ & Elbow extension from the bent position \\
+    $q_y$ & Direction in which the forearm leans away from the upper arm axis
+          & Orientation of the elbow plane about the upper arm axis \\
+    $q_w$ & Remaining rotation about the forearm axis in the forearm receiver orientation
+          & Forearm rotation \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+This fails in two poses. With the upper arm straight out to the side, $q_p$ is undefined, and
+with a straight elbow, $q_y$ and $q_w$ cannot be told apart. Section~\ref{sec:ch4_observability_robustness} describes how both
+cases are handled.
+
+\section{Mounting}
+\label{sec:ch4_installation_calibration}
+
+\subsection{Calibration Procedure}
+\label{subsec:ch4_calibration_overview}
+
+The calibration consists of three short checks and seven static reference poses, as shown
+in Figure~\ref{fig:ch4_calibration_flow}.
+\begin{figure}[htbp]
+  \centering
+  \adjustbox{max width=\linewidth}{\input{figures/ch4_fig_calibration_flow.tex}}
+  \caption{Mounting calibration procedure}
+  \label{fig:ch4_calibration_flow}
+\end{figure}
+
+First, the operator stands still for $4\,\mathrm{s}$ so that the sensor noise can be measured.
+Second, the operator keeps the upper arm still while bending the elbow and turning the forearm.
+The forearm receiver should then turn clearly more than the upper arm receiver; if not, the two
+receivers have been swapped. Third, the operator holds the upper arm vertical with the elbow
+bent by about $90^\circ$ and turns only the forearm. This movement gives the rotation axis on the
+forearm receiver.
+
+The seven reference poses are listed in Table~\ref{tab:ch4_reference_poses} and shown in
+Figure~\ref{fig:ch4_reference_pose_set}, where each pose is displayed on the SMPL-X body
+model~\cite{pavlakos2019expressive} with the left arm in blue. Each pose is taken three times and
+held for $2\,\mathrm{s}$. Forward\_30 and Forward\_60 add two directions between Down and Forward.
+They do not have to be hit exactly; any deviation simply shows up in the fitting residual.
+
+\begin{table}[htbp]
+  \centering
+  \caption{Static reference poses for mounting calibration}
+  \label{tab:ch4_reference_poses}
+  \begin{tabularx}{\linewidth}{@{}XrrrrX@{}}
+    \toprule
+    Reference pose & $q_p$ & $q_r$ & $q_y$ & $q_e$ & Main purpose \\
+    \midrule
+    Down             & $0^\circ$   & $0^\circ$  & $0^\circ$ & $0^\circ$  & Defines the zero pose \\
+    Forward\_30      & $-30^\circ$ & $0^\circ$  & $0^\circ$ & $0^\circ$  & Constrains the upper arm position model \\
+    Forward\_60      & $-60^\circ$ & $0^\circ$  & $0^\circ$ & $0^\circ$  & Constrains the upper arm position model \\
+    Forward          & $-90^\circ$ & $0^\circ$  & $0^\circ$ & $0^\circ$  & Constrains forward elevation \\
+    Sideways         & $0^\circ$   & $90^\circ$ & $0^\circ$ & $90^\circ$ & Constrains side elevation and the straight elbow \\
+    Straight\_down   & $0^\circ$   & $0^\circ$  & $0^\circ$ & $90^\circ$ & Constrains the straight elbow \\
+    Straight\_forward& $-90^\circ$ & $0^\circ$  & $0^\circ$ & $90^\circ$ & Constrains the main workspace \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\begin{figure}[htbp]
+  \centering
+  \input{figures/ch4_fig_reference_poses.tex}
+  \caption{The seven calibration reference poses}
+  \label{fig:ch4_reference_pose_set}
+\end{figure}
+
+The angles in the table are the nominal joint angles of each pose. Inserting them into
+Equations~\eqref{eq:ch4_shoulder_rotation}--\eqref{eq:ch4_segment_directions} gives the nominal
+upper arm direction ${}^{B}\boldsymbol u_i^{*}$ and the nominal forearm direction
+${}^{B}\boldsymbol f_i^{*}$ of pose $i$.
+
+\label{subsec:ch4_static_quality_repeatability}
+In the static check, the system computes the RMS (root mean square) variation of each receiver's
+position and the RMS angular variation of its orientation
+\cite{hartley2013rotation,markley2007averaging}. If any receiver varies by more than
+$3\,\mathrm{mm}$ in position or $3^\circ$ in orientation, the system asks the operator to check
+the straps, nearby metal and the tracking distance.
+
+\subsection{Forearm Rotation Axis}
+\label{subsec:ch4_forearm_twist_axis}
+
+When the forearm turns about its own axis, the receiver turns with it while the axis itself
+stays almost fixed in space. This axis can therefore be found from the rotation
+data~\cite{ehrig2007survey}. Let $\boldsymbol a_t$ be the axis in the receiver frame. In every
+sample $i$, ${}^{T}\boldsymbol R_{F,i}\boldsymbol a_t$ should point in nearly the same direction,
+so $\boldsymbol a_t$ is the vector for which these directions agree best:
+\begin{equation}
+  \boldsymbol a_t=
+  \arg\max_{\lVert\boldsymbol a\rVert_2=1}
+  \lVert\bar{\boldsymbol R}_F\boldsymbol a\rVert_2,
+  \qquad
+  \bar{\boldsymbol R}_F=\frac{1}{N}\sum_{i=1}^{N}{}^{T}\boldsymbol R_{F,i},
+  \label{eq:ch4_twist_axis_svd}
+\end{equation}
+where $\bar{\boldsymbol R}_F$ is the mean of the $N$ orientation matrices. The better the
+directions agree, the longer their mean $\bar{\boldsymbol R}_F\boldsymbol a$. The solution is the
+right singular vector of $\bar{\boldsymbol R}_F$ with the largest singular value, signed so that
+it points from the elbow to the wrist.
+
+Figure~\ref{fig:ch4_twist_axis_example} shows an example from one of the calibrations in
+Chapter~\ref{chap:experimental_results}, in which the operator turns the forearm back and forth
+twice in about $8\,\mathrm{s}$. Figure~\ref{fig:ch4_twist_axis_example}(a) looks along the
+identified axis: the samples of $\boldsymbol a_t$ stay near the centre, while the perpendicular
+axis $\boldsymbol b$ sweeps an arc around it. In Figure~\ref{fig:ch4_twist_axis_example}(b), the
+forearm turns through $58^\circ$ and the RMS error of the axis is $2.4^\circ$.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\linewidth]{figures/ch4_twist_axis_example.pdf}
+  \caption{Example of forearm rotation axis identification}
+  \label{fig:ch4_twist_axis_example}
+\end{figure}
+
+\subsection{Upper Arm Direction}
+\label{subsec:ch4_upper_arm_affine_model}
+
+When the upper arm moves, the skin slides over the humerus~\cite{leardini2005soft}, so the
+orientation of the upper arm receiver is a poor guide to the direction of the upper arm. Its
+position is much less affected, and the upper arm direction is therefore computed from the
+receiver position.
+
+The shoulder works roughly like a ball joint, and the receiver keeps about the same distance
+from it, so the receiver moves on a sphere around the
+shoulder~\cite{gamage2002new,ehrig2006survey} (Figure~\ref{fig:ch4_affine_geometry}(a)). In the
+transmitter frame this sphere is rotated, and since the scapula moves as the arm is
+raised~\cite{ludewig2009motion}, it is also stretched into an ellipsoid. An affine model
+describes it (Figure~\ref{fig:ch4_affine_geometry}(b)):
+\begin{equation}
+  {}^{T}\boldsymbol p_{U,i}
+  =\boldsymbol c+\boldsymbol M\,{}^{B}\boldsymbol u_i^{*}
+  +\boldsymbol\varepsilon_i,
+  \label{eq:ch4_upper_affine_model}
+\end{equation}
+where ${}^{B}\boldsymbol u_i^{*}$ is the nominal upper arm direction of reference sample $i$ and
+${}^{T}\boldsymbol p_{U,i}$ the measured receiver position. $\boldsymbol c$ is the centre of the
+ellipsoid, close to the centre of the shoulder joint. $\boldsymbol M$ is a $3\times3$ matrix that
+sets the size, shape and orientation of the ellipsoid, and $\boldsymbol\varepsilon_i$ is the
+remaining error.
+
+\begin{figure}[htbp]
+  \centering
+  \input{figures/ch4_fig_affine_geometry.tex}
+  \caption{Affine position model of the upper arm}
+  \label{fig:ch4_affine_geometry}
+\end{figure}
+
+During calibration, $\hat{\boldsymbol c}$ and $\hat{\boldsymbol M}$ are found by linear least
+squares over all reference samples:
+\begin{equation}
+  (\hat{\boldsymbol c},\hat{\boldsymbol M})=
+  \arg\min_{\boldsymbol c,\boldsymbol M}
+  \sum_i\left\|
+  {}^{T}\boldsymbol p_{U,i}-\boldsymbol c-
+  \boldsymbol M{}^{B}\boldsymbol u_i^{*}
+  \right\|_2^2.
+  \label{eq:ch4_upper_affine_fit}
+\end{equation}
+The model has 12 unknowns and needs at least four reference directions that do not lie in one
+plane. Down, Forward and Sideways give only three, which is why Forward\_30 and Forward\_60 are
+added. After calibration, the upper arm direction is computed from the current receiver
+position ${}^{T}\boldsymbol p_U$:
+\begin{equation}
+  {}^{B}\hat{\boldsymbol u}=
+  \frac{\hat{\boldsymbol M}^{-1}({}^{T}\boldsymbol p_U-\hat{\boldsymbol c})}
+  {\lVert\hat{\boldsymbol M}^{-1}({}^{T}\boldsymbol p_U-\hat{\boldsymbol c})\rVert_2}.
+  \label{eq:ch4_upper_direction_normalized}
+\end{equation}
+
+Figure~\ref{fig:ch4_affine_fit_example} shows the fit from the same calibration, with the
+ellipsoid centre as origin. The RMS residual is $16.0\,\mathrm{mm}$. Most of it comes from four
+poses that form two pairs: Down and Straight\_down, and Forward and Straight\_forward. Within a
+pair the upper arm points the same way, but the elbow is bent in one pose and straight in the
+other. Bending the elbow changes the shape of the muscle under the receiver and moves the
+receiver, so the model can only fit the middle of each pair.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\linewidth]{figures/ch4_affine_fit_example.pdf}
+  \caption{Example fit of the upper arm affine position model}
+  \label{fig:ch4_affine_fit_example}
+\end{figure}
+
+\subsection{Forearm Direction and Frame Alignment}
+\label{subsec:ch4_forearm_direction_alignment}
+
+The forearm direction is computed from the orientation of the forearm receiver. Two things have
+to be known for this: which direction in the receiver frame points along the forearm from elbow
+to wrist, written $\boldsymbol a_d$, and how the transmitter frame is rotated relative to the
+body frame, written $\boldsymbol A_d$. The forearm direction is then
+\begin{equation}
+  {}^{B}\hat{\boldsymbol f}=
+  \hat{\boldsymbol A}_d\,{}^{T}\boldsymbol R_F\hat{\boldsymbol a}_d,
+  \label{eq:ch4_forearm_direction_online}
+\end{equation}
+that is, the measured receiver orientation turns $\hat{\boldsymbol a}_d$ into the transmitter
+frame, and $\hat{\boldsymbol A}_d$ turns the result into the body frame.
+
+Both $\boldsymbol a_d$ and $\boldsymbol A_d$ are unknown after the receivers are put on. They are
+chosen so that, in the reference poses, the computed forearm directions come as close as
+possible to the nominal directions ${}^{B}\boldsymbol f_i^{*}$. The two are found in turn. With
+$\boldsymbol a_d$ fixed, finding $\boldsymbol A_d$ is the standard problem of the best rotation
+between two sets of directions (Wahba's problem~\cite{wahba1965least}), solved with a singular
+value decomposition~\cite{markley1988attitude}. With $\boldsymbol A_d$ fixed, $\boldsymbol a_d$ is
+the average of the nominal directions expressed in the receiver frame. The two steps are
+repeated until the result no longer changes.
+
+The forearm rotation needs two more quantities. The first, $\boldsymbol A_t$, is again a rotation
+from the transmitter frame to the body frame. It is found in the same way as $\boldsymbol A_d$,
+but with the rotation axis $\boldsymbol a_t$ from Section~\ref{subsec:ch4_forearm_twist_axis} in
+place of $\boldsymbol a_d$. The second, $\boldsymbol R_m$, is the orientation of the receiver
+relative to the forearm. It is taken from the Down pose, in which the forearm rotation is zero,
+so that the way the receiver sits on the forearm is not counted as forearm rotation.
+
+\subsection{Elbow Angle Correction}
+\label{subsec:ch4_elbow_affine_correction}
+
+The two segment directions give the geometric elbow angle (derived in
+Section~\ref{subsec:ch4_online_elbow_angle})
+\begin{equation}
+  q_{e,g}=\arcsin\left(
+  \operatorname{clip}
+  ( {}^{B}\hat{\boldsymbol u}^{\mathrm T}
+  {}^{B}\hat{\boldsymbol f},-1,1)
+  \right),
+  \label{eq:ch4_geometric_elbow_angle}
+\end{equation}
+where clip limits the value to $[-1,1]$. With the elbow bent by about $90^\circ$ the two
+directions are nearly perpendicular and $q_{e,g}\approx0$; with a straight arm they are nearly
+parallel and $q_{e,g}\approx90^\circ$. Because the two directions are not exact, $q_{e,g}$ can
+be slightly too high or too low with the elbow bent, and can change too much or too little as
+the arm straightens. A linear correction is therefore fitted in every calibration:
+\begin{equation}
+  q_e=\operatorname{clip}
+  (s_e q_{e,g}+b_e,\,0,\,\pi/2),
+  \label{eq:ch4_elbow_affine_correction}
+\end{equation}
+with gain $s_e$ and offset $b_e$. Both come from a linear fit between the geometric and the
+nominal elbow angles of the reference poses (0 with the elbow bent, $\pi/2$ with the elbow
+straight).
+
+\section{Pose Estimation}
+\label{sec:ch4_online_arm_estimation}
+
+Each synchronised pose pair first gives three intermediate quantities: the upper arm
+direction ${}^{B}\hat{\boldsymbol u}$ (Equation~\eqref{eq:ch4_upper_direction_normalized}), the
+forearm direction ${}^{B}\hat{\boldsymbol f}$ (Equation~\eqref{eq:ch4_forearm_direction_online}),
+and the forearm receiver orientation in the body frame,
+${}^{B}\boldsymbol R_F=\boldsymbol A_t\,{}^{T}\boldsymbol R_F$. The angles are then computed in
+the order $q_p,q_r$, $q_{e,g}$, $q_y$ and $q_w$, and the elbow angle is corrected last with
+Equation~\eqref{eq:ch4_elbow_affine_correction}.
+
+\subsection{Shoulder Pitch and Roll}
+\label{subsec:ch4_shoulder_pitch_roll}
+
+Substituting Equation~\eqref{eq:ch4_elementary_rotations} into
+Equation~\eqref{eq:ch4_segment_directions} gives the upper arm direction
+\begin{equation}
+  {}^{B}\hat{\boldsymbol u}=
+  \begin{bmatrix}u_x\\u_y\\u_z\end{bmatrix}=
+  \begin{bmatrix}
+  -\sin q_p\cos q_r\\\sin q_r\\-\cos q_p\cos q_r
+  \end{bmatrix},
+  \label{eq:ch4_upper_direction_expanded}
+\end{equation}
+which does not contain $q_y$. Therefore
+\begin{equation}
+  q_p=\operatorname{atan2}(-u_x,-u_z),
+  \qquad
+  q_r=\arcsin(\operatorname{clip}(u_y,-1,1)).
+  \label{eq:ch4_pitch_roll_inverse}
+\end{equation}
+
+When the upper arm points straight to the side ($|q_r|\to90^\circ$), $u_x$ and $u_z$ both go to
+zero and pitch is undefined. The value $o_p=\sqrt{u_x^2+u_z^2}=|\cos q_r|$ shows how far pitch can
+be trusted. For $o_p\leq0.50$ (about $|q_r|\geq60^\circ$), pitch is fixed at 0 and roll is
+computed in a way that can pass $90^\circ$ smoothly. Normal computation resumes once the arm is
+back below the horizontal and $o_p\geq0.55$; the gap between the two thresholds stops the system
+from switching back and forth. Raising the arm sideways from Down and swinging it to the side
+from Forward then give the same robot target.
+
+\subsection{Elbow Extension}
+\label{subsec:ch4_online_elbow_angle}
+
+A shoulder rotation moves both segments together and leaves the angle between them unchanged, so
+the inner product of the two directions depends only on the elbow. From
+Equations~\eqref{eq:ch4_zero_segment_axes}--\eqref{eq:ch4_segment_directions},
+${}^{B}\hat{\boldsymbol u}^{\mathrm T}{}^{B}\hat{\boldsymbol f}=\sin q_{e,g}$, which gives
+Equation~\eqref{eq:ch4_geometric_elbow_angle}.
+
+Yaw and forearm rotation are computed with the uncorrected angle $q_{e,g}$, not with $q_e$.
+$q_{e,g}$ matches the two measured directions exactly, whereas $q_e$ has been shifted by the
+correction. If $q_e$ were used, this shift would appear as a false forearm rotation.
+
+\subsection{Shoulder Yaw}
+\label{subsec:ch4_shoulder_yaw}
+
+Shoulder yaw turns the whole arm about the upper arm axis. This leaves the upper arm direction
+unchanged and only moves the forearm, so yaw has to be found from the forearm direction.
+
+As shown in Figure~\ref{fig:ch4_yaw_decomposition}(a), the forearm direction is split into a part
+along the upper arm and a part perpendicular to it:
+\begin{equation}
+  \boldsymbol f_{\perp}=
+  {}^{B}\hat{\boldsymbol f}-
+  \left({}^{B}\hat{\boldsymbol f}^{\mathrm T}
+  {}^{B}\hat{\boldsymbol u}\right)
+  {}^{B}\hat{\boldsymbol u}.
+  \label{eq:ch4_forearm_perpendicular_component}
+\end{equation}
+When the arm turns about the upper arm, only $\boldsymbol f_{\perp}$ changes, and it turns in the
+plane perpendicular to the upper arm. Yaw is the angle of this turn. The reference is
+$\boldsymbol f_{0,\perp}$, the perpendicular part of the forearm direction that the forward model
+gives for the current $q_p$, $q_r$, $q_{e,g}$ and $q_y=0$. $q_y$ is the signed angle from
+$\boldsymbol f_{0,\perp}$ to $\boldsymbol f_{\perp}$ (Figure~\ref{fig:ch4_yaw_decomposition}(b)):
+\begin{equation}
+  c=\boldsymbol f_{0,\perp}^{\mathrm T}\boldsymbol f_{\perp},\qquad
+  s=-{}^{B}\hat{\boldsymbol u}^{\mathrm T}
+  (\boldsymbol f_{0,\perp}\times\boldsymbol f_{\perp}),\qquad
+  q_y=\operatorname{atan2}(s,c).
+  \label{eq:ch4_shoulder_yaw_inverse}
+\end{equation}
+Here $c$ and $s$ are proportional to the cosine and sine of the angle. The cross product of the
+two vectors is parallel to the upper arm, and its sign along ${}^{B}\hat{\boldsymbol u}$ gives the
+direction of the turn. The minus sign matches the positive direction of the G1 shoulder yaw.
+
+\begin{figure}[htbp]
+  \centering
+  \adjustbox{max width=\linewidth}{\input{figures/ch4_fig_yaw_decomposition.tex}}
+  \caption{Solving for shoulder yaw}
+  \label{fig:ch4_yaw_decomposition}
+\end{figure}
+
+\subsection{Forearm Rotation}
+\label{subsec:ch4_forearm_pronation_supination}
+
+The orientation of the forearm receiver is made up of three rotations: the forearm orientation
+given by the shoulder and elbow angles, the rotation of the forearm about its own axis, and the
+fixed orientation of the receiver on the forearm. The first follows from the angles already
+computed and the third from calibration. Once both are removed, the forearm rotation is
+obtained.
+
+The first part is
+\begin{equation}
+  {}^{B}\boldsymbol R_{E,g}=
+  \boldsymbol R_y(q_p)\boldsymbol R_x(q_r)
+  \boldsymbol R_z(q_y)\boldsymbol R_y(q_{e,g}),
+  \label{eq:ch4_forearm_rotation_without_wrist}
+\end{equation}
+and the forearm receiver orientation in the body frame,
+${}^{B}\boldsymbol R_F=\boldsymbol A_t\,{}^{T}\boldsymbol R_F$, can be written as
+\begin{equation}
+  {}^{B}\boldsymbol R_F={}^{B}\boldsymbol R_{E,g}\,\boldsymbol R_x(q_w)\,\boldsymbol R_m,
+  \label{eq:ch4_forearm_sensor_decomposition}
+\end{equation}
+where $\boldsymbol R_x(q_w)$ is the rotation about the forearm axis (the local $+x$ axis).
+Multiplying by $({}^{B}\boldsymbol R_{E,g})^{\mathrm T}$ on the left and by
+$\boldsymbol R_m^{\mathrm T}$ on the right removes the first and last terms:
+\begin{equation}
+  \boldsymbol R_{res}
+  =({}^{B}\boldsymbol R_{E,g})^{\mathrm T}\,{}^{B}\boldsymbol R_F\,\boldsymbol R_m^{\mathrm T}
+  \approx\boldsymbol R_x(q_w).
+  \label{eq:ch4_wrist_residual_rotation}
+\end{equation}
+
+Because of measurement errors, $\boldsymbol R_{res}$ also contains a small tilt of the axis. The
+swing-twist decomposition separates the two~\cite{dobrowolski2015swing,murthy2019joint}, and only
+the twist about the axis is kept. A rotation by $q_w$ about $x$ is the quaternion
+$[\cos(q_w/2),\ \sin(q_w/2),\ 0,\ 0]^{\mathrm T}$. If $\boldsymbol R_{res}$ is written as
+$[r_0,r_x,r_y,r_z]^{\mathrm T}$, the tilt only makes $r_y$ and $r_z$ slightly non-zero, so
+\begin{equation}
+  q_w=2\operatorname{atan2}(r_x,r_0),
+  \label{eq:ch4_wrist_twist_angle}
+\end{equation}
+mapped to $[-\pi,\pi)$. After the robot joint, this angle is also called wrist roll.
+
+\section{Unobservable Poses and Data Protection}
+\label{sec:ch4_observability_robustness}
+
+\subsection{Coupling of Yaw and Forearm Rotation with a Straight Arm}
+\label{subsec:ch4_yaw_wrist_unobservable}
+
+When the elbow is nearly straight, the upper arm and forearm lie almost on one line. Shoulder
+yaw and forearm rotation then turn about the same axis, and only their sum $q_y+q_w$ can be
+measured. Once the elbow bends, the two axes separate again
+(Figure~\ref{fig:ch4_yaw_observability}(a)). In
+Equation~\eqref{eq:ch4_forearm_perpendicular_component}, $\boldsymbol f_{\perp}$ gets shorter as
+the elbow straightens and has no direction at all for a straight arm. Its length
+\begin{equation}
+  o_y=\lVert\boldsymbol f_{\perp}\rVert_2=|\cos q_{e,g}|
+  \label{eq:ch4_yaw_observability}
+\end{equation}
+therefore shows how far yaw can be trusted: $o_y\approx1$ with the elbow bent by about
+$90^\circ$, and $o_y\to0$ with a straight arm. When $o_y<0.90$, i.e.\ for $q_{e,g}>25.8^\circ$
+in Figure~\ref{fig:ch4_yaw_observability}(b), the system holds the last trusted $q_y$ and $q_w$
+until the elbow is clearly bent again.
+
+\begin{figure}[htbp]
+  \centering
+  \input{figures/ch4_fig_yaw_observability.tex}
+  \caption{Unobservable yaw with a straight arm}
+  \label{fig:ch4_yaw_observability}
+\end{figure}
+
+\subsection{Angle Jumps and Invalid Data}
+\label{subsec:ch4_temporal_conditioning}
+\label{subsec:ch4_invalid_data_watchdog}
+
+Inverse trigonometric functions return values in $[-\pi,\pi)$, so an angle that passes $\pm\pi$
+jumps by $2\pi$. For pitch, yaw and wrist roll, the system adds the multiple of $2\pi$ that brings
+the value closest to the previous frame.
+
+No new joint target is produced when the receiver data are too old or the two streams are too far
+apart in time, when a quaternion norm is abnormal, when the frame IDs of the two topics differ,
+or when a calibration matrix is invalid or a direction vector is close to zero. If no valid pair arrives for
+$0.25\,\mathrm{s}$, the retargeting node warns and stops updating the target. The safety bridge
+has its own timeout (Chapter~\ref{chap:g1_safe_retargeting_execution}).
+
+\section{Algorithm and Implementation}
+\label{sec:ch4_algorithm_implementation}
+
+Algorithm~\ref{alg:ch4_online_estimation} lists the steps of one online estimation.
+
+\begin{algorithm}[htbp]
+  \caption{Human left-arm pose estimation from two EM receivers}
+  \label{alg:ch4_online_estimation}
+  \begin{algorithmic}[1]
+    \Require Synchronised receiver poses
+      $({}^{T}\boldsymbol p_U,{}^{T}\boldsymbol p_F,{}^{T}\boldsymbol R_F)$, current calibration
+      parameters, angles of the previous frame
+    \Ensure Five-DOF human arm estimate $\hat{\boldsymbol q}_h=[q_p,q_r,q_y,q_e,q_w]^{\mathrm T}$
+    \State Check data age, time difference between the two streams and quaternion norms
+    \State Compute ${}^{B}\hat{\boldsymbol u}$ from the upper arm receiver position
+    \State Compute ${}^{B}\hat{\boldsymbol f}$ from the forearm receiver orientation
+    \State Compute pitch and roll from ${}^{B}\hat{\boldsymbol u}$ and handle the sideways case
+    \State Compute the geometric elbow angle $q_{e,g}$ from the inner product of the two segment
+      directions
+    \If{$o_y\geq0.90$}
+      \State Compute yaw and wrist roll
+    \Else
+      \State Keep the values of the previous frame
+    \EndIf
+    \State Correct $q_{e,g}$ to obtain $q_e$
+    \State Move the periodic angles next to the previous frame and output $\hat{\boldsymbol q}_h$
+  \end{algorithmic}
+\end{algorithm}

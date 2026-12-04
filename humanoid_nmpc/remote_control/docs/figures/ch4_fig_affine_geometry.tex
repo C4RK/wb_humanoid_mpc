@@ -1,4 +1,4 @@
-% Figure: upper-arm affine position model. (a) intuition in a side view, (b) the model as a map
+% Figure: upper arm affine position model. (a) intuition in a side view, (b) the model as a map
 % from unit directions to an ellipsoid (2D sketch). Needs: arrows.meta, positioning, calc, shapes.misc.
 \begin{tikzpicture}[
   every node/.append style={execute at begin node={\hyphenpenalty=10000\exhyphenpenalty=10000}},
@@ -23,13 +23,13 @@
     \draw[line width=2.2pt, blue!45!black, line cap=round] (S) -- (\a:2.05);
     \node[rx] at (\a:1.55) {};
   }
-  \node[lbl, anchor=north] at (-90:2.1) {DOWN};
-  \node[lbl, anchor=north west] at (-60:2.05) {FORWARD\_30};
-  \node[lbl, anchor=west] at (-30:2.1) {FORWARD\_60};
-  \node[lbl, anchor=west] at (0:2.1) {FORWARD};
+  \node[lbl, anchor=north] at (-90:2.1) {Down};
+  \node[lbl, anchor=north west] at (-60:2.05) {Forward\_30};
+  \node[lbl, anchor=west] at (-30:2.1) {Forward\_60};
+  \node[lbl, anchor=west] at (0:2.1) {Forward};
   % legend
   \node[rx] at (5.0,-0.9) {};
-  \node[lbl, anchor=west] at (5.2,-0.9) {upper-arm receiver};
+  \node[lbl, anchor=west] at (5.2,-0.9) {upper arm receiver};
   \draw[line width=2.2pt, blue!45!black] (4.85,-1.4) -- (5.15,-1.4);
   \node[lbl, anchor=west] at (5.2,-1.4) {upper arm};
   \draw[densely dashed, red!60!black, thick] (4.85,-1.9) -- (5.15,-1.9);

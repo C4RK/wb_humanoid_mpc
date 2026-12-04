@@ -1,0 +1,30 @@
+% Appendix (English). Translated from thesis_appendix_zh.tex.
+
+\chapter{WEMT Data Frame Format}
+\label{app:wemt_packet}
+
+The WEMT receivers output pose data frames over a TCP connection (default device port 801).
+Each frame has a fixed length of 35 bytes, with the format given in
+Table~\ref{tab:app_wemt_packet}~\cite{sun115amWemtApi}. All multi-byte fields are
+little-endian.
+
+\begin{table}[htbp]
+  \centering
+  \caption{WEMT pose data frame format}
+  \label{tab:app_wemt_packet}
+  \begin{tabularx}{\linewidth}{@{}llX@{}}
+    \toprule
+    Offset/byte & Length/byte & Content \\
+    \midrule
+    0  & 2  & Header field \\
+    2  & 4  & Hardware timestamp, unsigned integer \\
+    6  & 12 & 3D position $x,y,z$, single-precision float, in metres \\
+    18 & 16 & Quaternion $q_0,q_1,q_2,q_3$ (device order $w,x,y,z$), single-precision float \\
+    34 & 1  & End marker \texttt{0x0a} \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+After parsing, the API converts the position to millimetres and keeps the quaternion in
+\texttt{wxyz} order. The API does not recompute the magnetic pose on the host computer; it only
+handles the connection, parses the byte stream and builds the pose objects.

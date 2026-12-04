@@ -24,6 +24,15 @@
 \setlength{\parindent}{2em}
 \setlength{\parskip}{0pt}
 
+% 放宽浮动体限制，让较大的图和正文排在同一页，而不是单独成页。
+\renewcommand{\topfraction}{0.9}
+\renewcommand{\bottomfraction}{0.8}
+\renewcommand{\textfraction}{0.07}
+\renewcommand{\floatpagefraction}{0.8}
+\setcounter{topnumber}{3}
+\setcounter{bottomnumber}{2}
+\setcounter{totalnumber}{4}
+
 \begin{document}
 
 \frontmatter

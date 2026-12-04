@@ -287,3 +287,81 @@ class G1ArmCollisionFilter:
         return ArmCollisionFilterResult(
             target.copy(), raw_check.clearance_m, raw_check.clearance_m,
             raw_check.limiting_link, True, True, 0.0)
+
+
+# ---------------------------------------------------------------------------
+# Arm versus arm
+# ---------------------------------------------------------------------------
+
+_MIRROR_Y = np.diag([1.0, -1.0, 1.0])
+_RIGHT_SIGNS = np.array([1.0, -1.0, -1.0, 1.0, -1.0])
+
+
+def g1_right_arm_points(right_angles_rad: np.ndarray) -> LeftArmPoints:
+    """Right-arm key points: the mirrored left arm (g1_23dof.urdf is symmetric in y).
+
+    ``right_angles_rad`` are the five right G1 joint angles (pitch, roll, yaw,
+    elbow, wrist). They map to left-equivalent angles with the signs
+    (1, -1, -1, 1, -1), see arm_side.py.
+    """
+    q = np.asarray(right_angles_rad, dtype=float).reshape(-1)
+    left = g1_left_arm_points(_RIGHT_SIGNS * q)
+    return LeftArmPoints(*(_MIRROR_Y @ point for point in (
+        left.shoulder_yaw, left.elbow, left.wrist, left.hand_tip)))
+
+
+def segment_segment_distance(p0: np.ndarray, p1: np.ndarray,
+                             q0: np.ndarray, q1: np.ndarray) -> float:
+    """Euclidean distance between segments p0-p1 and q0-q1."""
+    p0, p1, q0, q1 = (np.asarray(v, dtype=float) for v in (p0, p1, q0, q1))
+    d1, d2, r = p1 - p0, q1 - q0, p0 - q0
+    a, e, f = float(d1 @ d1), float(d2 @ d2), float(d2 @ r)
+    if a < 1e-12 and e < 1e-12:
+        return float(np.linalg.norm(r))
+    if a < 1e-12:
+        s, t = 0.0, float(np.clip(f / e, 0.0, 1.0))
+    else:
+        c = float(d1 @ r)
+        if e < 1e-12:
+            s, t = float(np.clip(-c / a, 0.0, 1.0)), 0.0
+        else:
+            b = float(d1 @ d2)
+            denominator = a * e - b * b
+            s = float(np.clip((b * f - c * e) / denominator, 0.0, 1.0)) \
+                if denominator > 1e-12 else 0.0
+            t = (b * s + f) / e
+            if t < 0.0:
+                s, t = float(np.clip(-c / a, 0.0, 1.0)), 0.0
+            elif t > 1.0:
+                s, t = float(np.clip((b - c) / a, 0.0, 1.0)), 1.0
+    return float(np.linalg.norm((p0 + s * d1) - (q0 + t * d2)))
+
+
+def _arm_capsules(points: LeftArmPoints):
+    # Same capsules as the torso check; the upper arm starts at the elbow side
+    # of the shoulder because the two shoulders cannot reach each other.
+    upper_start = points.shoulder_yaw + 0.35 * (points.elbow - points.shoulder_yaw)
+    return (
+        ('upper_arm', upper_start, points.elbow, UPPER_ARM_RADIUS_M),
+        ('forearm', points.elbow, points.wrist, FOREARM_RADIUS_M),
+        ('hand', points.wrist, points.hand_tip, HAND_RADIUS_M),
+    )
+
+
+def arm_arm_clearance(left_angles_rad: np.ndarray,
+                      right_angles_rad: np.ndarray) -> ArmTorsoCollisionCheck:
+    """Minimum surface clearance between the left and right arm capsules.
+
+    Both inputs are G1 joint angles of their own side (five values each).
+    ``limiting_link`` names the closest pair, e.g. 'left_hand/right_forearm'.
+    """
+    left = _arm_capsules(g1_left_arm_points(left_angles_rad))
+    right = _arm_capsules(g1_right_arm_points(right_angles_rad))
+    best = (math.inf, '')
+    for left_name, l0, l1, left_radius in left:
+        for right_name, r0, r1, right_radius in right:
+            clearance = (segment_segment_distance(l0, l1, r0, r1)
+                         - left_radius - right_radius)
+            if clearance < best[0]:
+                best = (clearance, f'left_{left_name}/right_{right_name}')
+    return ArmTorsoCollisionCheck(float(best[0]), best[1])
